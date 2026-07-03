@@ -25,6 +25,17 @@ pub enum TournamentEvent {
         /// Second player.
         player2: String,
     },
+    /// A team's name and/or players were corrected.
+    TeamEdited {
+        /// Team that was edited.
+        team_id: TeamId,
+        /// New team display name.
+        name: String,
+        /// New first player.
+        player1: String,
+        /// New second player.
+        player2: String,
+    },
     /// A team was removed.
     TeamRemoved {
         /// Team that was removed.
@@ -77,6 +88,7 @@ impl DomainEvent for TournamentEvent {
         match self {
             TournamentEvent::Created { .. } => "TournamentCreated",
             TournamentEvent::TeamRegistered { .. } => "TeamRegistered",
+            TournamentEvent::TeamEdited { .. } => "TeamEdited",
             TournamentEvent::TeamRemoved { .. } => "TeamRemoved",
             TournamentEvent::TeamForfeited { .. } => "TeamForfeited",
             TournamentEvent::PoolsGenerated { .. } => "PoolsGenerated",

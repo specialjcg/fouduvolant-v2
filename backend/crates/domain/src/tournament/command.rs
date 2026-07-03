@@ -25,6 +25,19 @@ pub enum TournamentCommand {
         /// Second player.
         player2: String,
     },
+    /// Correct a team's name and/or players. Allowed in any phase: matches,
+    /// pools and bracket all reference the `TeamId`, so a rename is pure
+    /// display and safe after the draw.
+    EditTeam {
+        /// Team to edit.
+        team_id: TeamId,
+        /// New team display name.
+        name: String,
+        /// New first player.
+        player1: String,
+        /// New second player.
+        player2: String,
+    },
     /// Remove a previously registered team during draft.
     RemoveTeam {
         /// Team to remove.

@@ -154,6 +154,26 @@ forfeitTeam api tid teamId =
     postEmpty api ("/tournaments/" ++ tid ++ "/teams/" ++ teamId ++ "/forfeit") (E.object [])
 
 
+editTeam : String -> String -> String -> String -> String -> String -> Cmd Msg
+editTeam api tid teamId name player1 player2 =
+    Http.request
+        { method = "PUT"
+        , headers = []
+        , url = api ++ "/tournaments/" ++ tid ++ "/teams/" ++ teamId
+        , body =
+            Http.jsonBody
+                (E.object
+                    [ ( "name", E.string name )
+                    , ( "player1", E.string player1 )
+                    , ( "player2", E.string player2 )
+                    ]
+                )
+        , expect = Http.expectWhatever Mutated
+        , timeout = Nothing
+        , tracker = Nothing
+        }
+
+
 deleteTeam : String -> String -> String -> Cmd Msg
 deleteTeam api tid teamId =
     Http.request

@@ -299,6 +299,51 @@
     }
 
     #[tokio::test]
+    async fn edit_team_emits_event_even_after_draft() {
+        // The whole point of EditTeam: fixing a typo once pools are drawn.
+        let (a, b) = (TeamId::new(), TeamId::new());
+        let mut t = pool_phase(a, b).await;
+        let events = exec(
+            &mut t,
+            TournamentCommand::EditTeam {
+                team_id: a,
+                name: "A corrigé".into(),
+                player1: "Jean".into(),
+                player2: "Marie".into(),
+            },
+        )
+        .await
+        .expect("edit team");
+        assert_eq!(
+            events,
+            vec![TournamentEvent::TeamEdited {
+                team_id: a,
+                name: "A corrigé".into(),
+                player1: "Jean".into(),
+                player2: "Marie".into(),
+            }]
+        );
+    }
+
+    #[tokio::test]
+    async fn edit_unknown_team_is_rejected() {
+        let (a, b) = (TeamId::new(), TeamId::new());
+        let mut t = pool_phase(a, b).await;
+        let err = exec(
+            &mut t,
+            TournamentCommand::EditTeam {
+                team_id: TeamId::new(),
+                name: "X".into(),
+                player1: String::new(),
+                player2: String::new(),
+            },
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err, TournamentError::UnknownTeam);
+    }
+
+    #[tokio::test]
     async fn forfeit_unknown_team_is_rejected() {
         let (a, b) = (TeamId::new(), TeamId::new());
         let mut t = pool_phase(a, b).await;

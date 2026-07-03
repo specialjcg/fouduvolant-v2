@@ -247,6 +247,36 @@ update msg model =
         DeleteTeam teamId ->
             withSel model (\s -> ( model, deleteTeam model.api s.id teamId ))
 
+        StartTeamEdit t ->
+            ( mapSel
+                (\s -> { s | teamEdit = Just { id = t.id, name = t.name, player1 = t.player1, player2 = t.player2 } })
+                model
+            , Cmd.none
+            )
+
+        SetTeamEdit draft ->
+            ( mapSel (\s -> { s | teamEdit = Just draft }) model, Cmd.none )
+
+        CancelTeamEdit ->
+            ( mapSel (\s -> { s | teamEdit = Nothing }) model, Cmd.none )
+
+        SaveTeamEdit ->
+            withSel model
+                (\s ->
+                    case s.teamEdit of
+                        Just d ->
+                            if String.trim d.name == "" then
+                                ( model, Cmd.none )
+
+                            else
+                                ( mapSel (\x -> { x | teamEdit = Nothing }) model
+                                , editTeam model.api s.id d.id (String.trim d.name) (String.trim d.player1) (String.trim d.player2)
+                                )
+
+                        Nothing ->
+                            ( model, Cmd.none )
+                )
+
         AskForfeit teamId ->
             ( mapSel (\s -> { s | confirmForfeit = Just teamId }) model, Cmd.none )
 
@@ -547,6 +577,7 @@ mergeView wantStep prev v =
             , confirmForfeit = Nothing
             , forfeitOpen = Nothing
             , scheduleSearch = ""
+            , teamEdit = Nothing
             }
 
 

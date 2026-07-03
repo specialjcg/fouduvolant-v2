@@ -63,6 +63,26 @@ pub(crate) async fn import_teams(
 }
 
 
+/// Correct a team's name/players. Allowed in any phase (display-only change).
+pub(crate) async fn edit_team(
+    State(app): State<Arc<App>>,
+    Path((id, team_id)): Path<(Uuid, Uuid)>,
+    Json(body): Json<TeamBody>,
+) -> Result<Response, ApiError> {
+    app.tournament(
+        TournamentId(id),
+        TournamentCommand::EditTeam {
+            team_id: TeamId(team_id),
+            name: body.name,
+            player1: body.player1,
+            player2: body.player2,
+        },
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+
 pub(crate) async fn remove_team(
     State(app): State<Arc<App>>,
     Path((id, team_id)): Path<(Uuid, Uuid)>,

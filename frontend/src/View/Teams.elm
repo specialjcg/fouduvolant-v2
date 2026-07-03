@@ -41,7 +41,7 @@ viewTeams s =
             p [ class "muted" ] [ text "Aucune équipe." ]
 
           else
-            div [] (List.map (teamRow s.view.phase) s.view.teams)
+            div [] (List.map (teamRow s.teamEdit s.view.phase) s.view.teams)
         , div [ class "row", Html.Attributes.style "margin-top" "1rem" ]
             [ button [ onClick (GoStep StepPools), disabled (List.length s.view.teams < 2) ]
                 [ text "Suivant : Poules →" ]
@@ -50,8 +50,34 @@ viewTeams s =
         ]
 
 
-teamRow : String -> Team -> Html Msg
-teamRow phase t =
+teamRow : Maybe TeamEditDraft -> String -> Team -> Html Msg
+teamRow teamEdit phase t =
+    case teamEdit of
+        Just d ->
+            if d.id == t.id then
+                editRow d
+
+            else
+                displayRow phase t
+
+        Nothing ->
+            displayRow phase t
+
+
+{-| Inline edit form replacing the team row: name + players + OK/Annuler. -}
+editRow : TeamEditDraft -> Html Msg
+editRow d =
+    div [ class "match row" ]
+        [ input [ placeholder "Nom d'équipe", value d.name, onInput (\v -> SetTeamEdit { d | name = v }) ] []
+        , input [ placeholder "Participant 1", value d.player1, onInput (\v -> SetTeamEdit { d | player1 = v }) ] []
+        , input [ placeholder "Participant 2", value d.player2, onInput (\v -> SetTeamEdit { d | player2 = v }) ] []
+        , button [ onClick SaveTeamEdit, disabled (String.trim d.name == "") ] [ text "OK" ]
+        , button [ class "secondary", onClick CancelTeamEdit ] [ text "Annuler" ]
+        ]
+
+
+displayRow : String -> Team -> Html Msg
+displayRow phase t =
     let
         players =
             [ t.player1, t.player2 ] |> List.filter (\p -> p /= "") |> String.join " / "
@@ -90,13 +116,18 @@ teamRow phase t =
               else
                 div [ class "muted", Html.Attributes.style "font-size" ".82rem" ] [ text players ]
             ]
-        , if t.forfeited then
-            text ""
+        , div [ class "row", Html.Attributes.style "gap" "4px" ]
+            [ button
+                [ class "secondary", Html.Attributes.title "Corriger nom/joueurs", onClick (StartTeamEdit t) ]
+                [ text "✎" ]
+            , if t.forfeited then
+                text ""
 
-          else
-            button
-                [ class "secondary", Html.Attributes.title title, onClick cross ]
-                [ text "✕" ]
+              else
+                button
+                    [ class "secondary", Html.Attributes.title title, onClick cross ]
+                    [ text "✕" ]
+            ]
         ]
 
 

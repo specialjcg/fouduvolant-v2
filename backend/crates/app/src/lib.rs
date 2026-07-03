@@ -306,6 +306,18 @@ impl App {
                         forfeited: false,
                     });
                 }
+                TournamentEvent::TeamEdited {
+                    team_id,
+                    name,
+                    player1,
+                    player2,
+                } => {
+                    if let Some(t) = view.teams.iter_mut().find(|t| t.id == team_id) {
+                        t.name = name;
+                        t.player1 = player1;
+                        t.player2 = player2;
+                    }
+                }
                 TournamentEvent::TeamRemoved { team_id } => {
                     view.teams.retain(|t| t.id != team_id);
                 }

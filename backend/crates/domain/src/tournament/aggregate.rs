@@ -106,6 +106,29 @@ impl Aggregate for Tournament {
                 .await;
             }
 
+            C::EditTeam {
+                team_id,
+                name,
+                player1,
+                player2,
+            } => {
+                // No phase guard on purpose: fixing a typo must stay possible
+                // after the draw. Everything references the TeamId.
+                if !self.teams.contains(&team_id) {
+                    return Err(E::UnknownTeam);
+                }
+                sink.write(
+                    TournamentEvent::TeamEdited {
+                        team_id,
+                        name,
+                        player1,
+                        player2,
+                    },
+                    self,
+                )
+                .await;
+            }
+
             C::RemoveTeam { team_id } => {
                 self.require_draft()?;
                 if !self.teams.contains(&team_id) {
@@ -223,6 +246,9 @@ impl Aggregate for Tournament {
             }
             TournamentEvent::TeamRegistered { team_id, .. } => {
                 self.teams.push(team_id);
+            }
+            TournamentEvent::TeamEdited { .. } => {
+                // Names/players live only in events; aggregate state keeps ids.
             }
             TournamentEvent::TeamRemoved { team_id } => {
                 self.teams.retain(|t| *t != team_id);

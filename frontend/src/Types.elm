@@ -47,6 +47,16 @@ type alias Sel =
     , confirmForfeit : Maybe String
     , forfeitOpen : Maybe String
     , scheduleSearch : String
+    , teamEdit : Maybe TeamEditDraft
+    }
+
+
+{-| In-progress edit of a team's name/players (inline form in the team list). -}
+type alias TeamEditDraft =
+    { id : String
+    , name : String
+    , player1 : String
+    , player2 : String
     }
 
 
@@ -219,6 +229,10 @@ type Msg
     | ToggleForfeit String
     | UnstartMatch String
     | SetScheduleSearch String
+    | StartTeamEdit Team
+    | SetTeamEdit TeamEditDraft
+    | CancelTeamEdit
+    | SaveTeamEdit
     | Mutated (Result Http.Error ())
     | Tick Time.Posix
     | GotZone Time.Zone
