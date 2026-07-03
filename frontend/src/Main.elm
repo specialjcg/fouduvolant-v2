@@ -518,6 +518,9 @@ update msg model =
         UnstartMatch matchId ->
             ( model, unstartMatch model.api matchId )
 
+        MoveMatch matchId courtId ->
+            ( model, moveMatch model.api matchId courtId )
+
         ToggleForfeit matchId ->
             ( mapSel
                 (\s ->

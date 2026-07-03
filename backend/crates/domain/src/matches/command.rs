@@ -26,6 +26,12 @@ pub enum MatchCommand {
     /// Undo a `Start`: a live match that was started by mistake goes back to
     /// scheduled and releases its court. Only valid while in progress.
     Unstart,
+    /// Move a live match to another court (incident, court freed up…).
+    /// Only valid while in progress; moving to the current court is a no-op.
+    Move {
+        /// New court.
+        court_id: CourtId,
+    },
     /// Record one finished set, by raw points. The aggregate validates the
     /// badminton rules and auto-completes the match when decided.
     RecordSet {

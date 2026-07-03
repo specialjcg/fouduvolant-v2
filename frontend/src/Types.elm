@@ -228,6 +228,7 @@ type Msg
     | ConcedeMatch String String
     | ToggleForfeit String
     | UnstartMatch String
+    | MoveMatch String String
     | SetScheduleSearch String
     | StartTeamEdit Team
     | SetTeamEdit TeamEditDraft

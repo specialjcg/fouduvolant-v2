@@ -23,7 +23,7 @@ pub struct Match {
     team_a: Option<TeamId>,
     team_b: Option<TeamId>,
     pool_id: Option<PoolId>,
-    court: Option<CourtId>,
+    pub(super) court: Option<CourtId>,
     sets: Vec<SetScore>,
     pub(super) winner: Option<TeamId>,
 }
@@ -100,6 +100,18 @@ impl Aggregate for Match {
                 MatchStatus::Completed => return Err(MatchError::AlreadyCompleted),
                 MatchStatus::InProgress => {
                     sink.write(MatchEvent::MatchUnstarted, self).await;
+                }
+            },
+
+            MatchCommand::Move { court_id } => match self.status {
+                MatchStatus::NotStarted => return Err(MatchError::NotScheduled),
+                MatchStatus::Scheduled => return Err(MatchError::NotStarted),
+                MatchStatus::Completed => return Err(MatchError::AlreadyCompleted),
+                MatchStatus::InProgress => {
+                    // Idempotent: moving to the current court is a no-op.
+                    if self.court != Some(court_id) {
+                        sink.write(MatchEvent::MatchMoved { court_id }, self).await;
+                    }
                 }
             },
 
@@ -208,6 +220,9 @@ impl Aggregate for Match {
             MatchEvent::MatchUnstarted => {
                 self.status = MatchStatus::Scheduled;
                 self.court = None;
+            }
+            MatchEvent::MatchMoved { court_id } => {
+                self.court = Some(court_id);
             }
             MatchEvent::SetRecorded { set } => {
                 self.sets.push(set);

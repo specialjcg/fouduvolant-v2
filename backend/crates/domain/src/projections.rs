@@ -112,6 +112,11 @@ impl MatchProjection {
                     v.court = None;
                 }
             }
+            MatchEvent::MatchMoved { court_id } => {
+                if let Some(v) = self.views.get_mut(&id) {
+                    v.court = Some(*court_id);
+                }
+            }
             MatchEvent::SetRecorded { set } => {
                 // Drop any set a decided match should never have received — a
                 // malformed/legacy stream would otherwise sum points (21+21=42).

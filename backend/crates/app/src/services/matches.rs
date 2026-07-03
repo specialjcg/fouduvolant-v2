@@ -46,6 +46,26 @@ impl App {
             .map_err(|e| AppError::Command(e.to_string()))
     }
 
+    /// Move a live match to another court (incident, better court freed up),
+    /// refusing if another live match already occupies the target court.
+    ///
+    /// # Errors
+    /// Returns [`AppError`] if the court is busy, the match is not in progress,
+    /// or on a command/store failure.
+    pub async fn move_match(&self, match_id: MatchId, court_id: CourtId) -> Result<(), AppError> {
+        let projection = self.match_projection().await?;
+        if projection
+            .views()
+            .iter()
+            .any(|v| v.court == Some(court_id) && v.status == SchedStatus::Playing && v.id != match_id)
+        {
+            return Err(AppError::Command("terrain déjà occupé".into()));
+        }
+        self.match_cmd(match_id, MatchCommand::Move { court_id })
+            .await
+            .map_err(|e| AppError::Command(e.to_string()))
+    }
+
     /// Undo a mistaken start: a live match goes back to the pending queue and
     /// releases its court (e.g. it was dispatched onto a team already playing).
     ///

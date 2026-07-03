@@ -62,7 +62,7 @@ viewLane showPast s names idx cp =
         currentNode =
             cp.current
                 |> Maybe.andThen (findMatch s.board.matches)
-                |> Maybe.map (liveNode s names)
+                |> Maybe.map (liveNode s freeCourts names)
                 |> maybeList
 
         -- Courts with nobody playing right now → a prévision can be launched there.
@@ -203,8 +203,8 @@ bwfWarning m =
         text ""
 
 
-liveNode : Sel -> Dict String String -> MatchV -> Html Msg
-liveNode s names m =
+liveNode : Sel -> List ( Int, String ) -> Dict String String -> MatchV -> Html Msg
+liveNode s freeCourts names m =
     div [ class "node live" ]
         [ nodeHead "● En cours"
         , div [ class "node-teams" ] [ text (matchLabel names m) ]
@@ -217,14 +217,32 @@ liveNode s names m =
         , scoreEntry s m.id
         , forfeitArea s names m
         , div [ class "forfeit-trigger" ]
-            [ button
+            (button
                 [ class "secondary forfeit-mini"
                 , Html.Attributes.title "Annuler le démarrage : remet le match à jouer et libère le terrain"
                 , onClick (UnstartMatch m.id)
                 ]
                 [ text "↺ Annuler" ]
-            ]
+                :: moveButtons freeCourts m.id
+            )
         ]
+
+
+{-| One "→ T{n}" button per free court: move a live match there (incident,
+court freed up). freeCourts excludes courts with a live match, so the match's
+own court never shows. -}
+moveButtons : List ( Int, String ) -> String -> List (Html Msg)
+moveButtons freeCourts matchId =
+    List.map
+        (\( n, c ) ->
+            button
+                [ class "secondary forfeit-mini"
+                , Html.Attributes.title ("Déplacer ce match sur le terrain " ++ String.fromInt n)
+                , onClick (MoveMatch matchId c)
+                ]
+                [ text ("→ T" ++ String.fromInt n) ]
+        )
+        freeCourts
 
 
 {-| Forfeit is rare, so it stays behind a small toggle. Collapsed: a discreet
@@ -355,14 +373,15 @@ bracketControls s names freeCourts m =
                 , button [ class "secondary", onClick (SubmitScore m.id) ] [ text "OK" ]
                 ]
             , div [ class "row", Html.Attributes.style "gap" ".25rem", Html.Attributes.style "align-items" "flex-start" ]
-                [ forfeitArea s names m
-                , button
-                    [ class "secondary forfeit-mini"
-                    , Html.Attributes.title "Annuler le démarrage : remet le match à jouer et libère le terrain"
-                    , onClick (UnstartMatch m.id)
-                    ]
-                    [ text "↺ Annuler" ]
-                ]
+                (forfeitArea s names m
+                    :: button
+                        [ class "secondary forfeit-mini"
+                        , Html.Attributes.title "Annuler le démarrage : remet le match à jouer et libère le terrain"
+                        , onClick (UnstartMatch m.id)
+                        ]
+                        [ text "↺ Annuler" ]
+                    :: moveButtons freeCourts m.id
+                )
             ]
 
     else

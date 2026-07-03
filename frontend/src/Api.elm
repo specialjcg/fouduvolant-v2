@@ -269,6 +269,11 @@ unstartMatch api matchId =
     postEmpty api ("/matches/" ++ matchId ++ "/unstart") (E.object [])
 
 
+moveMatch : String -> String -> String -> Cmd Msg
+moveMatch api matchId courtId =
+    postEmpty api ("/matches/" ++ matchId ++ "/move") (E.object [ ( "court_id", E.string courtId ) ])
+
+
 dispatch : String -> String -> Cmd Msg
 dispatch api tid =
     Http.post

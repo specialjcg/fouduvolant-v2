@@ -163,6 +163,36 @@
     }
 
     #[tokio::test]
+    async fn move_changes_court_and_same_court_is_noop() {
+        let (mut m, _a, _b) = started(MatchFormat::BestOf1);
+        let other = CourtId::new();
+        let events = exec(&mut m, MatchCommand::Move { court_id: other }).await.unwrap();
+        assert_eq!(events, vec![MatchEvent::MatchMoved { court_id: other }]);
+        assert_eq!(m.status, MatchStatus::InProgress);
+        assert_eq!(m.court, Some(other));
+
+        // Moving to the current court emits nothing (idempotent).
+        let events = exec(&mut m, MatchCommand::Move { court_id: other }).await.unwrap();
+        assert_eq!(events, vec![]);
+    }
+
+    #[tokio::test]
+    async fn move_requires_a_live_match() {
+        let (mut m, _a, _b) = scheduled(MatchFormat::BestOf1);
+        let err = exec(&mut m, MatchCommand::Move { court_id: CourtId::new() })
+            .await
+            .unwrap_err();
+        assert_eq!(err, MatchError::NotStarted);
+
+        let (mut m2, _, _) = started(MatchFormat::BestOf1);
+        exec(&mut m2, MatchCommand::RecordSet { a: 21, b: 0 }).await.unwrap();
+        let err = exec(&mut m2, MatchCommand::Move { court_id: CourtId::new() })
+            .await
+            .unwrap_err();
+        assert_eq!(err, MatchError::AlreadyCompleted);
+    }
+
+    #[tokio::test]
     async fn unstart_before_start_is_rejected() {
         let (mut m, _a, _b) = scheduled(MatchFormat::BestOf1);
         let err = exec(&mut m, MatchCommand::Unstart).await.unwrap_err();

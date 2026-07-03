@@ -48,6 +48,17 @@ pub(crate) async fn start_match(
 }
 
 
+/// Move a live match to another court.
+pub(crate) async fn move_match(
+    State(app): State<Arc<App>>,
+    Path(id): Path<Uuid>,
+    Json(body): Json<StartMatch>,
+) -> Result<Response, ApiError> {
+    app.move_match(MatchId(id), CourtId(body.court_id)).await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+
 pub(crate) async fn record_set(
     State(app): State<Arc<App>>,
     Path(id): Path<Uuid>,

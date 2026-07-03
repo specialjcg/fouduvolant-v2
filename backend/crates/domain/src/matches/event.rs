@@ -25,6 +25,11 @@ pub enum MatchEvent {
     },
     /// A mistaken start was undone: the match returns to scheduled, court freed.
     MatchUnstarted,
+    /// A live match was moved to another court.
+    MatchMoved {
+        /// New court.
+        court_id: CourtId,
+    },
     /// A finished set was recorded.
     SetRecorded {
         /// The validated set score.
@@ -64,6 +69,7 @@ impl DomainEvent for MatchEvent {
             MatchEvent::Scheduled { .. } => "MatchScheduled",
             MatchEvent::MatchStarted { .. } => "MatchStarted",
             MatchEvent::MatchUnstarted => "MatchUnstarted",
+            MatchEvent::MatchMoved { .. } => "MatchMoved",
             MatchEvent::SetRecorded { .. } => "SetRecorded",
             MatchEvent::Completed { .. } => "MatchCompleted",
             MatchEvent::Rescored { .. } => "ScoreCorrected",
