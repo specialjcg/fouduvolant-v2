@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use domain::ids::{MatchId, TeamId, TournamentId};
 use domain::scheduling::{forecast, plan, MatchView};
 
+use crate::infrastructure::EventStore;
 use crate::{App, AppError, BoardView, ForecastCourt, ForecastMatch, MATCH_MINUTES};
 
 impl App {
@@ -15,12 +16,22 @@ impl App {
     /// Returns [`AppError`] on a database or deserialization failure.
     pub async fn board(&self, tournament_id: TournamentId) -> Result<BoardView, AppError> {
         let courts = self.tournament_courts(tournament_id).await?;
+        // Start times come from the event store's created_at (the pure event
+        // fold has no clock); only live matches show the chrono.
+        let start_times: HashMap<String, i64> =
+            self.db.match_start_times().await?.into_iter().collect();
         let matches: Vec<MatchView> = self
             .match_projection()
             .await?
             .views()
             .into_iter()
             .filter(|v| v.tournament == tournament_id)
+            .map(|mut v| {
+                if v.status == domain::scheduling::SchedStatus::Playing {
+                    v.started_at = start_times.get(&v.id.to_string()).copied();
+                }
+                v
+            })
             .collect();
         let map = self.pool_court_map(tournament_id).await?;
         let plans = plan(&matches, &courts, &map);

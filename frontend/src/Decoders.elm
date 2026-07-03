@@ -140,3 +140,4 @@ matchVDec =
         |> andMap (D.field "sets" (D.list (D.map2 Tuple.pair (D.index 0 D.int) (D.index 1 D.int))))
         |> andMap (D.oneOf [ D.field "conceded" D.bool, D.succeed False ])
         |> andMap (D.oneOf [ D.field "irregular" D.bool, D.succeed False ])
+        |> andMap (D.oneOf [ D.field "started_at" (D.nullable D.int), D.succeed Nothing ])

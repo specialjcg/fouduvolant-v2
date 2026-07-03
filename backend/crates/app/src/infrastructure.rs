@@ -18,6 +18,9 @@ pub trait EventStore {
     async fn events_for(&self, agg_type: &str, agg_id: &str) -> Result<Vec<Value>, AppError>;
     /// `(aggregate_id, payload)` of every `Match` event, in global commit order.
     async fn match_events_global(&self) -> Result<Vec<(String, Value)>, AppError>;
+    /// `(aggregate_id, epoch seconds)` of every match's LATEST `MatchStarted`
+    /// event — wall-clock start time of live matches (chrono "en cours depuis").
+    async fn match_start_times(&self) -> Result<Vec<(String, i64)>, AppError>;
     /// Ids of tournaments that have been created, in global order.
     async fn created_tournament_ids(&self) -> Result<Vec<String>, AppError>;
     /// Hard-delete one aggregate's events and snapshots.
@@ -85,6 +88,23 @@ impl EventStore for Db {
         let mut out = Vec::with_capacity(rows.len());
         for row in rows {
             out.push((row.try_get::<String, _>("aggregate_id")?, row.try_get::<Value, _>("payload")?));
+        }
+        Ok(out)
+    }
+
+    async fn match_start_times(&self) -> Result<Vec<(String, i64)>, AppError> {
+        let rows = sqlx::query(
+            "SELECT aggregate_id, \
+                    EXTRACT(EPOCH FROM MAX(created_at))::bigint AS started_at \
+             FROM events \
+             WHERE aggregate_type = 'Match' AND event_type = 'MatchStarted' \
+             GROUP BY aggregate_id",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        let mut out = Vec::with_capacity(rows.len());
+        for row in rows {
+            out.push((row.try_get::<String, _>("aggregate_id")?, row.try_get::<i64, _>("started_at")?));
         }
         Ok(out)
     }

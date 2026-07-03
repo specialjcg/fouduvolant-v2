@@ -32,6 +32,7 @@
             sets: Vec::new(),
             conceded: false,
                         irregular: false,
+                        started_at: None,
         }
     }
 
@@ -91,6 +92,7 @@
             sets: vec![(21, 11)],
             conceded: false,
                         irregular: false,
+                        started_at: None,
         };
         let btb = pending_match(1, p, team(10), team(20)); // reuses team 10
         let fresh = pending_match(2, p, team(30), team(31));
@@ -123,6 +125,7 @@
             sets: vec![(21, 11)],
             conceded: false,
                         irregular: false,
+                        started_at: None,
         };
         let only = pending_match(1, p, team(10), team(20));
         let matches = vec![just_done, only.clone()];

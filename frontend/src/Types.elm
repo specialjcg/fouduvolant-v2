@@ -163,6 +163,7 @@ type alias MatchV =
     , sets : List ( Int, Int )
     , conceded : Bool
     , irregular : Bool
+    , startedAt : Maybe Int
     }
 
 

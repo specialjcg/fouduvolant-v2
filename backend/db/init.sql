@@ -15,12 +15,18 @@ CREATE TABLE IF NOT EXISTS events
     payload        json                         NOT NULL,
     metadata       json                         NOT NULL,
     global_seq     bigint GENERATED ALWAYS AS IDENTITY,
+    created_at     timestamptz                  NOT NULL DEFAULT now(),
     PRIMARY KEY (aggregate_type, aggregate_id, sequence)
 );
 
 -- Add the column on databases created before it existed (backfills existing rows).
 ALTER TABLE events ADD COLUMN IF NOT EXISTS global_seq bigint GENERATED ALWAYS AS IDENTITY;
 CREATE INDEX IF NOT EXISTS idx_events_global_seq ON events (global_seq);
+
+-- Wall-clock commit time, OURS too (postgres-es doesn't write it): powers the
+-- "en cours depuis" chrono (time of a match's latest MatchStarted event).
+-- Backfilled rows get the migration time — only affects matches live right then.
+ALTER TABLE events ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
 
 -- Only needed if snapshotting is enabled (not currently used).
 CREATE TABLE IF NOT EXISTS snapshots

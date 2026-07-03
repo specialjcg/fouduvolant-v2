@@ -12,8 +12,8 @@ import Types exposing (..)
 
 
 
-viewBoard : Bool -> Sel -> Dict String String -> Html Msg
-viewBoard showPast s names =
+viewBoard : Time.Posix -> Bool -> Sel -> Dict String String -> Html Msg
+viewBoard now showPast s names =
     div [ class "panel" ]
         [ div [ class "row" ]
             [ h2 [] [ text "Terrains" ]
@@ -37,7 +37,7 @@ viewBoard showPast s names =
             p [ class "muted" ] [ text "Aucun terrain configuré." ]
 
           else
-            div [ class "lanes" ] (List.indexedMap (viewLane showPast s names) s.board.courts)
+            div [ class "lanes" ] (List.indexedMap (viewLane now showPast s names) s.board.courts)
         , viewPending s names
         ]
 
@@ -45,8 +45,8 @@ viewBoard showPast s names =
 
 {-| One court as a horizontal timeline: completed (left) → current → next →
 previews (right). -}
-viewLane : Bool -> Sel -> Dict String String -> Int -> CourtPlan -> Html Msg
-viewLane showPast s names idx cp =
+viewLane : Time.Posix -> Bool -> Sel -> Dict String String -> Int -> CourtPlan -> Html Msg
+viewLane now showPast s names idx cp =
     let
         -- Past matches are hidden by default so the live match sits first; the
         -- toggle reveals them on the left.
@@ -62,7 +62,7 @@ viewLane showPast s names idx cp =
         currentNode =
             cp.current
                 |> Maybe.andThen (findMatch s.board.matches)
-                |> Maybe.map (liveNode s freeCourts names)
+                |> Maybe.map (liveNode now s freeCourts names)
                 |> maybeList
 
         -- Courts with nobody playing right now → a prévision can be launched there.
@@ -203,10 +203,10 @@ bwfWarning m =
         text ""
 
 
-liveNode : Sel -> List ( Int, String ) -> Dict String String -> MatchV -> Html Msg
-liveNode s freeCourts names m =
+liveNode : Time.Posix -> Sel -> List ( Int, String ) -> Dict String String -> MatchV -> Html Msg
+liveNode now s freeCourts names m =
     div [ class "node live" ]
-        [ nodeHead "● En cours"
+        [ nodeHead ("● En cours" ++ chronoLabel now m)
         , div [ class "node-teams" ] [ text (matchLabel names m) ]
         , if List.isEmpty m.sets then
             text ""
@@ -226,6 +226,29 @@ liveNode s freeCourts names m =
                 :: moveButtons freeCourts m.id
             )
         ]
+
+
+{-| Elapsed time since the match's latest start, e.g. " · ⏱ 12 min".
+Refreshed by the 3 s board poll; empty when the backend has no start time. -}
+chronoLabel : Time.Posix -> MatchV -> String
+chronoLabel now m =
+    case m.startedAt of
+        Just t0 ->
+            let
+                mins =
+                    (Time.posixToMillis now // 1000 - t0) // 60
+            in
+            if mins < 0 then
+                ""
+
+            else if mins < 60 then
+                " · ⏱ " ++ String.fromInt mins ++ " min"
+
+            else
+                " · ⏱ " ++ String.fromInt (mins // 60) ++ "h" ++ String.padLeft 2 '0' (String.fromInt (modBy 60 mins))
+
+        Nothing ->
+            ""
 
 
 {-| One "→ T{n}" button per free court: move a live match there (incident,

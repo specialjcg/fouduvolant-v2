@@ -97,6 +97,7 @@ impl MatchProjection {
                         sets: Vec::new(),
                         conceded: false,
                         irregular: false,
+                        started_at: None,
                     },
                 );
             }

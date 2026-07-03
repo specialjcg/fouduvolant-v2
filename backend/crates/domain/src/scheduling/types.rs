@@ -49,6 +49,11 @@ pub struct MatchView {
     /// True when the recorded score does not follow the BWF rules (a forced /
     /// partial score the operator entered on purpose).
     pub irregular: bool,
+    /// Wall-clock start time (epoch seconds) of the latest `MatchStarted`,
+    /// filled by the application layer from the event store's `created_at`
+    /// (the pure event fold has no clock). Powers the "en cours depuis" chrono.
+    #[serde(default)]
+    pub started_at: Option<i64>,
 }
 
 impl MatchView {
