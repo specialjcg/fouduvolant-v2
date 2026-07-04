@@ -148,10 +148,13 @@ update msg model =
         SetPerPool s ->
             ( mapSel (\s_ -> { s_ | perPool = s }) model, Cmd.none )
 
+        SetTotalQualified s ->
+            ( mapSel (\s_ -> { s_ | totalQualified = s }) model, Cmd.none )
+
         GenBracket ->
             withSel model
                 (\s ->
-                    ( model, genBracket model.api s.id (Maybe.withDefault 2 (String.toInt s.perPool)) )
+                    ( model, genBracket model.api s.id (Maybe.withDefault 2 (String.toInt s.perPool)) (String.toInt s.totalQualified) )
                 )
 
         AdvanceBracket ->
@@ -176,7 +179,7 @@ update msg model =
 
         BracketResetForRegen (Ok _) ->
             withSel model
-                (\s -> ( model, genBracket model.api s.id (Maybe.withDefault 2 (String.toInt s.perPool)) ))
+                (\s -> ( model, genBracket model.api s.id (Maybe.withDefault 2 (String.toInt s.perPool)) (String.toInt s.totalQualified) ))
 
         BracketResetForRegen (Err e) ->
             ( { model | err = Just (httpErr e) }, Cmd.none )
@@ -610,6 +613,7 @@ mergeView wantStep prev v =
             , schedule = []
             , bracket = []
             , perPool = "2"
+            , totalQualified = ""
             , step = wantStep
             , numPools = String.fromInt (suggestPools (List.length v.teams))
             , editing = Nothing

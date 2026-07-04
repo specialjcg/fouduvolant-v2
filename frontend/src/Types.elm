@@ -40,6 +40,7 @@ type alias Sel =
     , schedule : List ForecastCourt
     , bracket : List BracketNode
     , perPool : String
+    , totalQualified : String
     , step : Step
     , numPools : String
     , editing : Maybe String
@@ -183,6 +184,7 @@ type Msg
     | GotSchedule (Result Http.Error (List ForecastCourt))
     | GotBracket (Result Http.Error (List BracketNode))
     | SetPerPool String
+    | SetTotalQualified String
     | GenBracket
     | AdvanceBracket
     | ResetBracket

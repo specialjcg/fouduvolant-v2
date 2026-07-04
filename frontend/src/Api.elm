@@ -99,9 +99,21 @@ loadBracket api id =
         }
 
 
-genBracket : String -> String -> Int -> Cmd Msg
-genBracket api tid perPool =
-    postEmpty api ("/tournaments/" ++ tid ++ "/bracket") (E.object [ ( "per_pool", E.int perPool ) ])
+genBracket : String -> String -> Int -> Maybe Int -> Cmd Msg
+genBracket api tid perPool totalQualified =
+    postEmpty api
+        ("/tournaments/" ++ tid ++ "/bracket")
+        (E.object
+            (( "per_pool", E.int perPool )
+                :: (case totalQualified of
+                        Just t ->
+                            [ ( "total_qualified", E.int t ) ]
+
+                        Nothing ->
+                            []
+                   )
+            )
+        )
 
 
 advBracket : String -> String -> Cmd Msg

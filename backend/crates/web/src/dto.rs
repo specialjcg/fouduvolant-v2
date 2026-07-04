@@ -112,4 +112,8 @@ pub(crate) struct CreatedResponse {
 #[derive(Deserialize)]
 pub(crate) struct GenerateBracket {
     pub(crate) per_pool: usize,
+    /// Optional target size: top up with the best remaining teams across
+    /// pools (repêchage des meilleurs 2e/3e). Never truncates below top-N.
+    #[serde(default)]
+    pub(crate) total_qualified: Option<usize>,
 }

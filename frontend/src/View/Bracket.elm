@@ -18,6 +18,16 @@ viewBracket s =
             [ h2 [] [ text "Finales" ]
             , text "Qualifiés/poule :"
             , input [ type_ "number", class "score", value s.perPool, onInput SetPerPool ] []
+            , text "Total (repêchage) :"
+            , input
+                [ type_ "number"
+                , class "score"
+                , value s.totalQualified
+                , onInput SetTotalQualified
+                , placeholder "auto"
+                , Html.Attributes.title "Optionnel : complète avec les meilleurs 2e/3e toutes poules confondues jusqu'à ce total (ex. 16)"
+                ]
+                []
             , button [ onClick GenBracket ] [ text "Générer" ]
             , button [ class "secondary", onClick AdvanceBracket ] [ text "Avancer" ]
             , button [ class "danger", onClick ResetBracket ] [ text "Réinitialiser le bracket" ]

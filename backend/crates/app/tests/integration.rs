@@ -277,7 +277,7 @@ async fn regenerate_bracket_reseeds_after_pool_scores() {
         .expect("start pools");
 
     // Draw the bracket EARLY — no scores yet, standings all zero.
-    app.generate_bracket(t_id, 1).await.expect("early draw");
+    app.generate_bracket(t_id, 1, None).await.expect("early draw");
 
     // Now play the pool matches: each winner (team_a) beats both opponents on a
     // single court, sequentially — BO1 completes and frees the court each time.
@@ -310,7 +310,7 @@ async fn regenerate_bracket_reseeds_after_pool_scores() {
     }
 
     // Re-generate — must re-seed from the real standings.
-    app.generate_bracket(t_id, 1).await.expect("regenerate");
+    app.generate_bracket(t_id, 1, None).await.expect("regenerate");
 
     let view = app.bracket_view(t_id).await.expect("bracket view");
     let main_names: std::collections::HashSet<String> = view
@@ -407,7 +407,7 @@ async fn regenerate_bracket_reseeds_even_if_garbage_final_started() {
         .expect("start pools");
 
     // Early draw on empty standings → returns the scheduled garbage final(s).
-    let early = app.generate_bracket(t_id, 1).await.expect("early draw");
+    let early = app.generate_bracket(t_id, 1, None).await.expect("early draw");
     assert!(!early.is_empty(), "early draw schedules a final");
     // Start AND SCORE the garbage final — mimics prod, where the bad draw's
     // finals were auto-dispatched and even played before anyone noticed.
@@ -448,7 +448,7 @@ async fn regenerate_bracket_reseeds_even_if_garbage_final_started() {
     }
 
     // Re-generate must succeed (started-but-unscored garbage final dropped).
-    app.generate_bracket(t_id, 1).await.expect("regenerate after started garbage final");
+    app.generate_bracket(t_id, 1, None).await.expect("regenerate after started garbage final");
 
     let view = app.bracket_view(t_id).await.expect("bracket view");
     let main_names: std::collections::HashSet<String> = view
@@ -540,13 +540,13 @@ async fn regenerate_bracket_preserves_results_when_seeds_unchanged() {
     }
 
     // Correct draw → final A vs C; play it (A wins).
-    let created = app.generate_bracket(t_id, 1).await.expect("draw");
+    let created = app.generate_bracket(t_id, 1, None).await.expect("draw");
     let final_id = *created.first().expect("a final was scheduled");
     app.match_cmd(final_id, MatchCommand::Start { court_id: court }).await.expect("start final");
     app.match_cmd(final_id, MatchCommand::RecordSet { a: 21, b: 0 }).await.expect("score final");
 
     // Re-generate with the same per_pool → seeds identical → result preserved.
-    app.generate_bracket(t_id, 1).await.expect("regenerate same seeds");
+    app.generate_bracket(t_id, 1, None).await.expect("regenerate same seeds");
 
     let view = app.bracket_view(t_id).await.expect("view");
     let final_winner = view
@@ -650,10 +650,10 @@ async fn per_pool_changes_the_qualified_count() {
         s.len()
     };
 
-    app.generate_bracket(t_id, 1).await.expect("draw per_pool=1");
+    app.generate_bracket(t_id, 1, None).await.expect("draw per_pool=1");
     let one = main_count(&app.bracket_view(t_id).await.expect("view1"));
 
-    app.generate_bracket(t_id, 2).await.expect("draw per_pool=2");
+    app.generate_bracket(t_id, 2, None).await.expect("draw per_pool=2");
     let two = main_count(&app.bracket_view(t_id).await.expect("view2"));
 
     assert_eq!(one, 2, "per_pool=1 → 1 team per pool in the main draw");
@@ -744,7 +744,7 @@ async fn recording_a_bracket_result_auto_advances() {
     }
 
     // 2 qualified/pool → main draw of 4 (two semis + a final).
-    app.generate_bracket(t_id, 2).await.expect("draw");
+    app.generate_bracket(t_id, 2, None).await.expect("draw");
 
     // Play every playable bracket match via the auto-advancing path, never
     // calling advance_bracket. If auto-advance works, the final gets scheduled

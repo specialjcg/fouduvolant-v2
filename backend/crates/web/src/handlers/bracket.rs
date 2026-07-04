@@ -40,7 +40,7 @@ pub(crate) async fn generate_bracket(
     Json(body): Json<GenerateBracket>,
 ) -> Result<Response, ApiError> {
     let created = app
-        .generate_bracket(TournamentId(id), body.per_pool)
+        .generate_bracket(TournamentId(id), body.per_pool, body.total_qualified)
         .await?;
     Ok((StatusCode::CREATED, Json(CreatedResponse { created })).into_response())
 }

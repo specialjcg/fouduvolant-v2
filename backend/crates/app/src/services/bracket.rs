@@ -27,27 +27,30 @@ impl App {
         &self,
         tournament_id: TournamentId,
         per_pool: usize,
+        total_qualified: Option<usize>,
     ) -> Result<Vec<MatchId>, AppError> {
         let standings = self.standings(tournament_id).await?;
         let mut main: Vec<(u32, usize, TeamId)> = Vec::new();
-        let mut cons: Vec<(u32, usize, TeamId)> = Vec::new();
+        let mut cons: Vec<ConsEntry> = Vec::new();
         let mut pool_of: HashMap<TeamId, usize> = HashMap::new();
         for (pool_idx, ps) in standings.iter().enumerate() {
             for row in &ps.rows {
                 pool_of.insert(row.team, pool_idx + 1);
-                let entry = (row.rank, pool_idx, row.team);
                 if (row.rank as usize) <= per_pool {
-                    main.push(entry);
+                    main.push((row.rank, pool_idx, row.team));
                 } else {
-                    cons.push(entry);
+                    cons.push((row.rank, pool_idx, row.team, row.wins, row.diff));
                 }
             }
+        }
+        if let Some(total) = total_qualified {
+            promote_best_remaining(&mut main, &mut cons, total);
         }
         // Rank-major ordering keeps pools apart in the seeding.
         main.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
         cons.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
         let mut main_seeds: Vec<TeamId> = main.into_iter().map(|(_, _, t)| t).collect();
-        let mut consolation_seeds: Vec<TeamId> = cons.into_iter().map(|(_, _, t)| t).collect();
+        let mut consolation_seeds: Vec<TeamId> = cons.into_iter().map(|(_, _, t, _, _)| t).collect();
         // Avoid first-round same-pool matchups where possible.
         reseed_pool_separation(&mut main_seeds, &pool_of);
         reseed_pool_separation(&mut consolation_seeds, &pool_of);
@@ -342,5 +345,77 @@ impl App {
     pub(crate) async fn delete_bracket(&self, tournament_id: TournamentId) -> Result<(), AppError> {
         self.db.delete_aggregate("Bracket", &tournament_id.to_string())
             .await
+    }
+}
+
+/// A non-qualified team: (rank, pool index, team, wins, points diff).
+/// Wins/diff carry the cross-pool comparison for the best-remaining top-up.
+type ConsEntry = (u32, usize, TeamId, u32, i32);
+
+/// Top up `main` to `total` teams with the best of `cons` across pools
+/// (the old app's "meilleurs 2e/3e"): better in-pool rank first, then more
+/// wins, then better points diff; pool index last for determinism (never
+/// tied — one team per (pool, rank)). `total` only ever ADDS teams: when it
+/// is at or below the top-N count it is a no-op, never a truncation.
+fn promote_best_remaining(
+    main: &mut Vec<(u32, usize, TeamId)>,
+    cons: &mut Vec<ConsEntry>,
+    total: usize,
+) {
+    let missing = total.saturating_sub(main.len()).min(cons.len());
+    if missing == 0 {
+        return;
+    }
+    cons.sort_by(|a, b| {
+        a.0.cmp(&b.0)
+            .then(b.3.cmp(&a.3))
+            .then(b.4.cmp(&a.4))
+            .then(a.1.cmp(&b.1))
+    });
+    for (rank, pool_idx, team, _, _) in cons.drain(..missing) {
+        main.push((rank, pool_idx, team));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tid(n: u8) -> TeamId {
+        TeamId(uuid::Uuid::from_u128(u128::from(n)))
+    }
+
+    #[test]
+    fn promotes_best_thirds_by_wins_then_diff() {
+        // 2 qualified, target 4: the two best 3rds (by wins, then diff) move up.
+        let mut main = vec![(1, 0, tid(1)), (1, 1, tid(2))];
+        let mut cons = vec![
+            (3, 0, tid(3), 1, -2),
+            (3, 1, tid(4), 2, 5),
+            (3, 2, tid(5), 1, 3),
+            (4, 0, tid(6), 3, 10), // worse rank never beats a better rank
+        ];
+        promote_best_remaining(&mut main, &mut cons, 4);
+        let promoted: Vec<TeamId> = main[2..].iter().map(|e| e.2).collect();
+        assert_eq!(promoted, vec![tid(4), tid(5)]);
+        assert_eq!(cons.iter().map(|e| e.2).collect::<Vec<_>>(), vec![tid(3), tid(6)]);
+    }
+
+    #[test]
+    fn total_at_or_below_topn_is_a_noop() {
+        let mut main = vec![(1, 0, tid(1)), (1, 1, tid(2))];
+        let mut cons = vec![(2, 0, tid(3), 1, 0)];
+        promote_best_remaining(&mut main, &mut cons, 2);
+        assert_eq!(main.len(), 2);
+        assert_eq!(cons.len(), 1);
+    }
+
+    #[test]
+    fn total_beyond_available_takes_everyone() {
+        let mut main = vec![(1, 0, tid(1))];
+        let mut cons = vec![(2, 0, tid(2), 0, 0)];
+        promote_best_remaining(&mut main, &mut cons, 10);
+        assert_eq!(main.len(), 2);
+        assert!(cons.is_empty());
     }
 }
