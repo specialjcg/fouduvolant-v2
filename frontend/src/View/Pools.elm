@@ -33,6 +33,8 @@ viewPools s =
                 [ text "Répartir" ]
             , button [ class "secondary", onClick ShufflePools, disabled (List.length s.view.teams < 2) ]
                 [ text "🔀 Mélanger" ]
+            , button [ class "secondary", onClick PrintPools, disabled (List.isEmpty s.view.pools) ]
+                [ text "🖨 Imprimer" ]
             ]
         , if List.isEmpty s.view.pools then
             p [ class "muted" ] [ text "Aucune poule. Répartis les équipes ci-dessus." ]
@@ -70,6 +72,87 @@ viewPools s =
             , button [ class "secondary", onClick (GoStep StepBoard) ] [ text "Terrains →" ]
             , button [ class "danger", onClick ResetTournament ] [ text "Réinitialiser (relancer à vide)" ]
             ]
+        , printSheets s
+        ]
+
+
+{-| Hidden on screen; the only content visible under @media print (index.html).
+One A4 landscape page per pool: round-robin grid with blank cells to fill by hand. -}
+printSheets : Sel -> Html Msg
+printSheets s =
+    div [ class "print-sheets" ]
+        (List.map (printPoolSheet s) s.view.pools)
+
+
+printPoolSheet : Sel -> PoolV -> Html Msg
+printPoolSheet s p =
+    let
+        names =
+            teamNames s.view.teams
+
+        matches =
+            s.board.matches
+
+        playersOf tid =
+            s.view.teams
+                |> List.filter (\t -> t.id == tid)
+                |> List.head
+                |> Maybe.map
+                    (\t ->
+                        if String.isEmpty (String.trim (t.player1 ++ t.player2)) then
+                            ""
+
+                        else
+                            t.player1 ++ " / " ++ t.player2
+                    )
+                |> Maybe.withDefault ""
+
+        headRow =
+            tr []
+                (th [] [ text "" ]
+                    :: List.map (\t -> th [] [ text (shortName (nameOf names t)) ]) p.teams
+                    ++ [ th [] [ text "V" ], th [] [ text "D" ], th [] [ text "Pts" ], th [] [ text "Diff" ] ]
+                )
+
+        row ti =
+            let
+                stat =
+                    teamStats matches p.teams ti
+
+                played =
+                    stat.w + stat.l > 0
+
+                statCell v =
+                    td [] [ text (if played then v else "") ]
+            in
+            tr []
+                (td [ class "team-cell" ]
+                    [ div [] [ text (nameOf names ti) ]
+                    , div [ class "players" ] [ text (playersOf ti) ]
+                    ]
+                    :: List.map
+                        (\tj ->
+                            td [ class "score-cell" ]
+                                [ text
+                                    (if ti == tj then
+                                        "—"
+
+                                     else
+                                        scoreBetween matches ti tj
+                                    )
+                                ]
+                        )
+                        p.teams
+                    ++ [ statCell (String.fromInt stat.w)
+                       , statCell (String.fromInt stat.l)
+                       , statCell (String.fromInt stat.pf)
+                       , statCell (signed (stat.pf - stat.pa))
+                       ]
+                )
+    in
+    div [ class "pool-sheet" ]
+        [ h2 [] [ text (s.view.name ++ " — " ++ p.name) ]
+        , table [] (headRow :: List.map row p.teams)
         ]
 
 

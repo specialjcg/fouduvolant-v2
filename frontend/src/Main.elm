@@ -26,6 +26,10 @@ import View exposing (view)
 port saveShowPast : Bool -> Cmd msg
 
 
+{-| Trigger the browser print dialog (window.print in index.html). -}
+port printPage : () -> Cmd msg
+
+
 
 -- INIT
 
@@ -320,6 +324,9 @@ update msg model =
                     else
                         ( model, postPools model.api s.id (buildPools n s.view.teams) )
                 )
+
+        PrintPools ->
+            ( model, printPage () )
 
         ShufflePools ->
             ( model, Task.perform ShufflePoolsSeeded Time.now )

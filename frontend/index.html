@@ -253,6 +253,23 @@
       font-family:"Oswald", sans-serif; font-size:.66rem; letter-spacing:.16em;
       text-transform:uppercase; color:var(--gold2);
     }
+    .print-sheets { display:none; }
+    @media print {
+      @page { size: A4 landscape; margin: 10mm; }
+      body * { visibility: hidden; }
+      .print-sheets, .print-sheets * { visibility: visible; }
+      .print-sheets { display:block; position:absolute; left:0; top:0; width:100%; }
+      .pool-sheet { page-break-after: always; color:#000; }
+      .pool-sheet h2 { margin:0 0 6mm; color:#000; }
+      .pool-sheet table { width:100%; border-collapse:collapse; }
+      .pool-sheet th, .pool-sheet td {
+        border:1px solid #000; padding:3mm; text-align:center;
+        color:#000; background:#fff; font-size:11pt;
+      }
+      .pool-sheet td.team-cell { text-align:left; font-weight:600; }
+      .pool-sheet .players { font-weight:400; font-size:9pt; color:#333; }
+      .pool-sheet td.score-cell { height:12mm; min-width:18mm; }
+    }
   </style>
 </head>
 <body>
@@ -273,6 +290,12 @@
     if (app.ports && app.ports.saveShowPast) {
       app.ports.saveShowPast.subscribe(function (v) {
         localStorage.setItem("showPast", v ? "1" : "0");
+      });
+    }
+    if (app.ports && app.ports.printPage) {
+      app.ports.printPage.subscribe(function () {
+        // let the current frame settle before opening the dialog
+        requestAnimationFrame(function () { window.print(); });
       });
     }
   </script>

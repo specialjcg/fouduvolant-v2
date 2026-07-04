@@ -205,6 +205,7 @@ type Msg
     | ProposeIdealPools
     | ShufflePools
     | ShufflePoolsSeeded Time.Posix
+    | PrintPools
     | StartPools
     | StartFinals
     | ResetTournament
