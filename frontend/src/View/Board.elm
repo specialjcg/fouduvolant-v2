@@ -77,7 +77,7 @@ viewLane now showPast s names idx cp =
         nextNode =
             cp.next
                 |> Maybe.andThen (\sg -> Maybe.map (\m -> ( m, sg )) (findMatch s.board.matches sg.matchId))
-                |> Maybe.map (\( m, sg ) -> suggestNode s freeCourts names cp.court m sg)
+                |> Maybe.map (\( m, sg ) -> suggestNode now s freeCourts names cp.court m sg)
                 |> maybeList
 
         previewNodes =
@@ -286,21 +286,51 @@ forfeitArea s names m =
             [ button [ class "secondary forfeit-mini", onClick (ToggleForfeit m.id) ] [ text "Forfait" ] ]
 
 
-suggestNode : Sel -> List ( Int, String ) -> Dict String String -> String -> MatchV -> Sugg -> Html Msg
-suggestNode s freeCourts names court m sg =
+suggestNode : Time.Posix -> Sel -> List ( Int, String ) -> Dict String String -> String -> MatchV -> Sugg -> Html Msg
+suggestNode now s freeCourts names court m sg =
     div [ class "node suggest" ]
-        [ nodeHead
+        ([ nodeHead
             (if sg.needsRest then
                 "Suivant · repos"
 
              else
                 "Suivant"
             )
-        , div [ class "node-teams" ] [ text (matchLabel names m) ]
-        , div [ class "row", Html.Attributes.style "gap" "4px", Html.Attributes.style "flex-wrap" "wrap" ]
+         , div [ class "node-teams" ] [ text (matchLabel names m) ]
+         , div [ class "row", Html.Attributes.style "gap" "4px", Html.Attributes.style "flex-wrap" "wrap" ]
             (launchButtons court freeCourts m.id)
-        , forfeitArea s names m
-        ]
+         ]
+            ++ (if sg.needsRest then
+                    [ restArea now s m ]
+
+                else
+                    []
+               )
+            ++ [ forfeitArea s names m ]
+        )
+
+
+{-| Manual rest pause on a back-to-back suggestion: the operator starts the
+pause when the teams leave the court, the chrono counts up (mm:ss), and
+"Fin repos" clears it. Volatile Elm state only — mirrors the old app where
+rest was operator-driven with a free duration. -}
+restArea : Time.Posix -> Sel -> MatchV -> Html Msg
+restArea now s m =
+    case Dict.get m.id s.rests of
+        Just t0 ->
+            let
+                secs =
+                    max 0 (Time.posixToMillis now // 1000 - t0)
+            in
+            div [ class "row", Html.Attributes.style "gap" "4px" ]
+                [ span [ Html.Attributes.style "font-weight" "600" ]
+                    [ text ("⏸ " ++ String.fromInt (secs // 60) ++ ":" ++ String.padLeft 2 '0' (String.fromInt (modBy 60 secs))) ]
+                , button [ class "secondary forfeit-mini", onClick (EndRest m.id) ] [ text "✓ Fin repos" ]
+                ]
+
+        Nothing ->
+            div [ class "forfeit-trigger" ]
+                [ button [ class "secondary forfeit-mini", onClick (StartRest m.id) ] [ text "⏸ Repos" ] ]
 
 
 {-| Launch buttons for a prévision: "▶ Démarrer" on this lane's own court when

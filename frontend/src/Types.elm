@@ -48,6 +48,7 @@ type alias Sel =
     , forfeitOpen : Maybe String
     , scheduleSearch : String
     , teamEdit : Maybe TeamEditDraft
+    , rests : Dict String Int
     }
 
 
@@ -206,6 +207,9 @@ type Msg
     | ShufflePools
     | ShufflePoolsSeeded Time.Posix
     | PrintPools
+    | StartRest String
+    | RestStartedAt String Time.Posix
+    | EndRest String
     | StartPools
     | StartFinals
     | ResetTournament

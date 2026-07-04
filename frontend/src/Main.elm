@@ -328,6 +328,17 @@ update msg model =
         PrintPools ->
             ( model, printPage () )
 
+        StartRest mid ->
+            ( model, Task.perform (RestStartedAt mid) Time.now )
+
+        RestStartedAt mid t ->
+            ( mapSel (\s -> { s | rests = Dict.insert mid (Time.posixToMillis t // 1000) s.rests }) model
+            , Cmd.none
+            )
+
+        EndRest mid ->
+            ( mapSel (\s -> { s | rests = Dict.remove mid s.rests }) model, Cmd.none )
+
         ShufflePools ->
             ( model, Task.perform ShufflePoolsSeeded Time.now )
 
@@ -607,6 +618,7 @@ mergeView wantStep prev v =
             , forfeitOpen = Nothing
             , scheduleSearch = ""
             , teamEdit = Nothing
+            , rests = Dict.empty
             }
 
 
