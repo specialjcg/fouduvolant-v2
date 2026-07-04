@@ -321,6 +321,25 @@ update msg model =
                         ( model, postPools model.api s.id (buildPools n s.view.teams) )
                 )
 
+        ShufflePools ->
+            ( model, Task.perform ShufflePoolsSeeded Time.now )
+
+        ShufflePoolsSeeded t ->
+            withSel model
+                (\s ->
+                    let
+                        n =
+                            max 1 (Maybe.withDefault 2 (String.toInt s.numPools))
+                    in
+                    if List.length s.view.teams < max 2 n then
+                        ( model, Cmd.none )
+
+                    else
+                        ( model
+                        , postPools model.api s.id (buildPools n (shuffle (Time.posixToMillis t) s.view.teams))
+                        )
+                )
+
         ProposeIdealPools ->
             withSel model
                 (\s ->

@@ -63,6 +63,27 @@ buildPools n teams =
             )
 
 
+{-| Deterministic shuffle from an integer seed (minstd LCG keys + sort).
+Seed comes from Time.now at click time — Elm has no impure RNG. -}
+shuffle : Int -> List a -> List a
+shuffle seed items =
+    let
+        next s =
+            modBy 2147483647 (s * 48271)
+
+        step item ( s, acc ) =
+            let
+                s2 =
+                    next s
+            in
+            ( s2, ( s2, item ) :: acc )
+
+        ( _, keyed ) =
+            List.foldl step ( 1 + modBy 2147483645 seed, [] ) items
+    in
+    keyed |> List.sortBy Tuple.first |> List.map Tuple.second
+
+
 teamNames : List Team -> Dict String String
 teamNames teams =
     Dict.fromList (List.map (\t -> ( t.id, t.name )) teams)

@@ -31,6 +31,8 @@ viewPools s =
             , input [ type_ "number", class "score", value s.numPools, onInput SetNumPools ] []
             , button [ class "secondary", onClick AutoPools, disabled (List.length s.view.teams < 2) ]
                 [ text "Répartir" ]
+            , button [ class "secondary", onClick ShufflePools, disabled (List.length s.view.teams < 2) ]
+                [ text "🔀 Mélanger" ]
             ]
         , if List.isEmpty s.view.pools then
             p [ class "muted" ] [ text "Aucune poule. Répartis les équipes ci-dessus." ]

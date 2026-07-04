@@ -203,6 +203,8 @@ type Msg
     | SetNumPools String
     | AutoPools
     | ProposeIdealPools
+    | ShufflePools
+    | ShufflePoolsSeeded Time.Posix
     | StartPools
     | StartFinals
     | ResetTournament
