@@ -30,7 +30,8 @@ viewSchedule readOnly now zone s =
             String.trim (String.toLower s.scheduleSearch)
 
         matches m =
-            q == "" || String.contains q (String.toLower m.teamA) || String.contains q (String.toLower m.teamB)
+            (q == "" || String.contains q (String.toLower m.teamA) || String.contains q (String.toLower m.teamB))
+                && not (s.scheduleHideDone && m.status == "Done")
 
         -- Keep original court indices so "Terrain N" stays correct after filtering.
         filtered =
@@ -63,6 +64,15 @@ viewSchedule readOnly now zone s =
                 , Html.Attributes.style "flex" "1"
                 ]
                 []
+            , label [ Html.Attributes.style "display" "flex", Html.Attributes.style "align-items" "center", Html.Attributes.style "gap" ".3rem", Html.Attributes.style "white-space" "nowrap" ]
+                [ input
+                    [ type_ "checkbox"
+                    , Html.Attributes.checked s.scheduleHideDone
+                    , onClick ToggleScheduleHideDone
+                    ]
+                    []
+                , text "Masquer les joués"
+                ]
             , if s.scheduleSearch /= "" then
                 button [ class "secondary", onClick (SetScheduleSearch "") ] [ text "✕" ]
 

@@ -48,6 +48,7 @@ type alias Sel =
     , confirmForfeit : Maybe String
     , forfeitOpen : Maybe String
     , scheduleSearch : String
+    , scheduleHideDone : Bool
     , teamEdit : Maybe TeamEditDraft
     , rests : Dict String Int
     }
@@ -240,6 +241,7 @@ type Msg
     | UnstartMatch String
     | MoveMatch String String
     | SetScheduleSearch String
+    | ToggleScheduleHideDone
     | StartTeamEdit Team
     | SetTeamEdit TeamEditDraft
     | CancelTeamEdit

@@ -476,6 +476,9 @@ update msg model =
         SetScheduleSearch q ->
             ( mapSel (\s -> { s | scheduleSearch = q }) model, Cmd.none )
 
+        ToggleScheduleHideDone ->
+            ( mapSel (\s -> { s | scheduleHideDone = not s.scheduleHideDone }) model, Cmd.none )
+
         SetScore matchId which v ->
             ( mapSel
                 (\s ->
@@ -621,6 +624,7 @@ mergeView wantStep prev v =
             , confirmForfeit = Nothing
             , forfeitOpen = Nothing
             , scheduleSearch = ""
+            , scheduleHideDone = False
             , teamEdit = Nothing
             , rests = Dict.empty
             }
