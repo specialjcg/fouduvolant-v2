@@ -1591,3 +1591,129 @@ async fn regenerating_pools_keeps_the_forecast_and_board_alive() {
         "stale pin removed at pool regeneration"
     );
 }
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn forecast_eta_skips_finished_matches() {
+    let app = App::connect(&database_url()).await;
+    app.run_migrations().await.expect("migrations");
+
+    let t_id = TournamentId::new();
+    app.tournament(
+        t_id,
+        TournamentCommand::Create {
+            tournament_id: t_id,
+            name: "ETA Open".into(),
+            pool_format: MatchFormat::BestOf1,
+            bracket_format: MatchFormat::BestOf3,
+        },
+    )
+    .await
+    .expect("create");
+
+    let (a, b, c) = (TeamId::new(), TeamId::new(), TeamId::new());
+    for (id, name) in [(a, "A"), (b, "B"), (c, "C")] {
+        app.tournament(
+            t_id,
+            TournamentCommand::RegisterTeam {
+                team_id: id,
+                name: name.into(),
+                player1: String::new(),
+                player2: String::new(),
+            },
+        )
+        .await
+        .expect("register");
+    }
+
+    let pool = PoolId::new();
+    app.tournament(
+        t_id,
+        TournamentCommand::GeneratePools {
+            pools: vec![Pool {
+                id: pool,
+                name: "P1".into(),
+                teams: vec![a, b, c],
+            }],
+        },
+    )
+    .await
+    .expect("pools");
+
+    let court = CourtId::new();
+    app.tournament(
+        t_id,
+        TournamentCommand::ConfigureCourts {
+            courts: vec![court],
+        },
+    )
+    .await
+    .expect("courts");
+
+    app.tournament(t_id, TournamentCommand::StartPoolPhase)
+        .await
+        .expect("start pool phase");
+
+    let (m1, m2, m3) = (MatchId::new(), MatchId::new(), MatchId::new());
+    for (m_id, ta, tb) in [(m1, a, b), (m2, a, c), (m3, b, c)] {
+        app.match_cmd(
+            m_id,
+            MatchCommand::Schedule {
+                match_id: m_id,
+                tournament_id: t_id,
+                format: MatchFormat::BestOf1,
+                team_a: ta,
+                team_b: tb,
+                pool_id: Some(pool),
+            },
+        )
+        .await
+        .expect("schedule");
+    }
+
+    // Play m1 to completion: it must stop occupying a forecast slot.
+    app.match_cmd(m1, MatchCommand::Start { court_id: court })
+        .await
+        .expect("start m1");
+    app.match_cmd(m1, MatchCommand::RecordSet { a: 21, b: 15 })
+        .await
+        .expect("score m1");
+
+    let forecast = app.schedule(t_id).await.expect("schedule");
+    let eta_of = |id: MatchId| {
+        forecast
+            .iter()
+            .flat_map(|fc| fc.matches.iter())
+            .find(|m| m.id == id)
+            .map(|m| (m.status, m.eta_min))
+            .expect("match in forecast")
+    };
+
+    assert_eq!(eta_of(m1), (SchedStatus::Done, 0), "finished match has no ETA");
+    assert_eq!(
+        eta_of(m2),
+        (SchedStatus::Pending, 0),
+        "next match plays now — the finished one no longer counts ahead"
+    );
+    assert_eq!(
+        eta_of(m3),
+        (SchedStatus::Pending, 15),
+        "one remaining match ahead, not two"
+    );
+
+    // A live match occupies slot 0; the pending one queues right behind it.
+    app.match_cmd(m2, MatchCommand::Start { court_id: court })
+        .await
+        .expect("start m2");
+    let forecast = app.schedule(t_id).await.expect("schedule");
+    let eta_of = |id: MatchId| {
+        forecast
+            .iter()
+            .flat_map(|fc| fc.matches.iter())
+            .find(|m| m.id == id)
+            .map(|m| (m.status, m.eta_min))
+            .expect("match in forecast")
+    };
+    assert_eq!(eta_of(m2), (SchedStatus::Playing, 0));
+    assert_eq!(eta_of(m3), (SchedStatus::Pending, 15));
+}

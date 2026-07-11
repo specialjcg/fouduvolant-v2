@@ -80,22 +80,33 @@ impl App {
             .into_iter()
             .map(|(court, ids)| ForecastCourt {
                 court,
-                matches: ids
-                    .into_iter()
-                    .enumerate()
-                    .filter_map(|(i, id)| {
-                        by_id.get(&id).map(|v| ForecastMatch {
-                            id,
-                            team_a: name(v.team_a),
-                            team_b: name(v.team_b),
-                            pool: v.pool.and_then(|p| pool_names.get(&p).cloned()),
-                            status: v.status,
-                            points_a: v.points_a,
-                            points_b: v.points_b,
-                            eta_min: i as u32 * MATCH_MINUTES,
+                matches: {
+                    // ETA counts only the matches still to play: a finished
+                    // match no longer occupies a slot in front of the queue.
+                    let mut ahead: u32 = 0;
+                    ids.into_iter()
+                        .filter_map(|id| by_id.get(&id).map(|v| (id, v)))
+                        .map(|(id, v)| {
+                            let eta_min = if v.status == domain::scheduling::SchedStatus::Done {
+                                0
+                            } else {
+                                let eta = ahead * MATCH_MINUTES;
+                                ahead += 1;
+                                eta
+                            };
+                            ForecastMatch {
+                                id,
+                                team_a: name(v.team_a),
+                                team_b: name(v.team_b),
+                                pool: v.pool.and_then(|p| pool_names.get(&p).cloned()),
+                                status: v.status,
+                                points_a: v.points_a,
+                                points_b: v.points_b,
+                                eta_min,
+                            }
                         })
-                    })
-                    .collect(),
+                        .collect()
+                },
             })
             .collect())
     }

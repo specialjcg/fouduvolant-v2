@@ -231,7 +231,15 @@ forecastRow readOnly now zone freeCourts court launchable m =
                 text ""
     in
     tr []
-        ([ td [] [ text (clockAt zone now m.etaMin) ]
+        ([ td []
+            [ text
+                (if m.status == "Done" then
+                    "joué"
+
+                 else
+                    clockAt zone now m.etaMin
+                )
+            ]
          , td [] [ text (Maybe.withDefault "" m.pool) ]
          , td [] [ text (m.teamA ++ " vs " ++ m.teamB) ]
          , td [] [ text score ]
