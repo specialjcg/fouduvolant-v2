@@ -114,6 +114,8 @@ pub(crate) struct CourtsResponse {
 #[derive(Serialize)]
 pub(crate) struct DispatchResponse {
     pub(crate) started: Vec<MatchId>,
+    /// Ready matches held back because a team must rest.
+    pub(crate) resting: usize,
 }
 
 #[derive(Serialize)]

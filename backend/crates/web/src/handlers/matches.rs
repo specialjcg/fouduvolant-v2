@@ -111,6 +111,10 @@ pub(crate) async fn dispatch(
     State(app): State<Arc<App>>,
     Path(id): Path<Uuid>,
 ) -> Result<Response, ApiError> {
-    let started = app.dispatch_courts(TournamentId(id)).await?;
-    Ok(Json(DispatchResponse { started }).into_response())
+    let report = app.dispatch_courts(TournamentId(id)).await?;
+    Ok(Json(DispatchResponse {
+        started: report.started,
+        resting: report.resting,
+    })
+    .into_response())
 }

@@ -161,6 +161,15 @@ pub struct BoardView {
     pub matches: Vec<MatchView>,
 }
 
+/// Outcome of an automatic dispatch pass.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DispatchReport {
+    /// Matches started, one per freed court.
+    pub started: Vec<MatchId>,
+    /// Ready matches held back because a team must rest.
+    pub resting: usize,
+}
+
 /// One node of a bracket tree, with team names resolved.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BracketNodeView {

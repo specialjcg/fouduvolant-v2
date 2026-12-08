@@ -274,3 +274,69 @@
             "a free court still gets a suggestion"
         );
     }
+
+    fn court_plan(court_id: CourtId, current: Option<MatchId>, next: Option<(MatchId, bool)>) -> CourtPlan {
+        CourtPlan {
+            court: court_id,
+            current,
+            next: next.map(|(match_id, needs_rest)| Suggestion { match_id, needs_rest }),
+            previews: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_free_court_starts_its_next_match() {
+        let ready = pending_match(0, pool(1), team(10), team(11));
+        let plans = [court_plan(court(1), None, Some((ready.id, false)))];
+
+        let decision = decide_dispatch(&plans, std::slice::from_ref(&ready));
+
+        assert_eq!(decision, DispatchDecision { to_start: vec![(ready.id, court(1))], resting: 0 });
+    }
+
+    #[test]
+    fn a_busy_court_starts_nothing() {
+        let live = pending_match(0, pool(1), team(10), team(11));
+        let ready = pending_match(1, pool(1), team(12), team(13));
+        let plans = [court_plan(court(1), Some(live.id), Some((ready.id, false)))];
+
+        let decision = decide_dispatch(&plans, &[live, ready]);
+
+        assert_eq!(decision, DispatchDecision::default());
+    }
+
+    #[test]
+    fn a_match_needing_rest_is_held_back_and_counted() {
+        let tired = pending_match(0, pool(1), team(10), team(11));
+        let plans = [court_plan(court(1), None, Some((tired.id, true)))];
+
+        let decision = decide_dispatch(&plans, &[tired]);
+
+        assert_eq!(decision, DispatchDecision { to_start: Vec::new(), resting: 1 });
+    }
+
+    #[test]
+    fn a_team_already_on_court_is_not_started_twice() {
+        let mut live = pending_match(0, pool(1), team(10), team(11));
+        live.status = SchedStatus::Playing;
+        let clash = pending_match(1, pool(2), team(10), team(20));
+        let plans = [court_plan(court(2), None, Some((clash.id, false)))];
+
+        let decision = decide_dispatch(&plans, &[live, clash]);
+
+        assert_eq!(decision, DispatchDecision::default());
+    }
+
+    #[test]
+    fn two_courts_never_start_the_same_team_in_one_pass() {
+        let first = pending_match(0, pool(1), team(10), team(11));
+        let second = pending_match(1, pool(2), team(11), team(20));
+        let plans = [
+            court_plan(court(1), None, Some((first.id, false))),
+            court_plan(court(2), None, Some((second.id, false))),
+        ];
+
+        let decision = decide_dispatch(&plans, &[first.clone(), second]);
+
+        assert_eq!(decision.to_start, vec![(first.id, court(1))]);
+    }

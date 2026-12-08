@@ -425,3 +425,43 @@ pub fn plan(
     plans
 }
 
+
+/// What one automatic dispatch pass does with the court plans.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DispatchDecision {
+    /// Matches to start now, with their court.
+    pub to_start: Vec<(MatchId, CourtId)>,
+    /// Matches ready on a free court but held back because a team must rest.
+    pub resting: usize,
+}
+
+/// Decide which planned matches start now: a free court starts its next match
+/// unless a team needs rest or is already on court (including a match started
+/// earlier in the same pass).
+#[must_use]
+pub fn decide_dispatch(plans: &[CourtPlan], views: &[MatchView]) -> DispatchDecision {
+    let mut on_court: HashSet<TeamId> = views
+        .iter()
+        .filter(|view| view.status == SchedStatus::Playing)
+        .flat_map(|view| [view.team_a, view.team_b])
+        .collect();
+    let mut decision = DispatchDecision::default();
+    for court_plan in plans.iter().filter(|court_plan| court_plan.current.is_none()) {
+        let Some(next) = &court_plan.next else {
+            continue;
+        };
+        if next.needs_rest {
+            decision.resting += 1;
+            continue;
+        }
+        let Some(view) = views.iter().find(|view| view.id == next.match_id) else {
+            continue;
+        };
+        if on_court.contains(&view.team_a) || on_court.contains(&view.team_b) {
+            continue;
+        }
+        on_court.extend([view.team_a, view.team_b]);
+        decision.to_start.push((next.match_id, court_plan.court));
+    }
+    decision
+}

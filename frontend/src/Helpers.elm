@@ -43,6 +43,22 @@ suggestPools teams =
     Basics.max 1 ((teams + 5) // 6)
 
 
+{-| Why a dispatch started nothing, judged from the board it ran on. -}
+dispatchNotice : Board -> DispatchResult -> Maybe String
+dispatchNotice board result =
+    if not (List.isEmpty result.started) then
+        Nothing
+
+    else if result.resting > 0 then
+        Just (plural result.resting "match prêt" "matchs prêts" ++ " en attente : équipes au repos")
+
+    else if List.all (\courtPlan -> courtPlan.current /= Nothing) board.courts then
+        Just "Aucun terrain libre"
+
+    else
+        Just "Aucun match prêt"
+
+
 {-| Most pools for a team count: every pool needs at least two teams. -}
 maxPools : Int -> Int
 maxPools teams =

@@ -182,11 +182,11 @@ async fn dispatch_courts_starts_free_courts() {
     }
 
     // Two free courts → two matches started.
-    let first = app.dispatch_courts(t_id).await.expect("dispatch 1");
+    let first = app.dispatch_courts(t_id).await.expect("dispatch 1").started;
     assert_eq!(first.len(), 2, "both courts filled");
 
     // Both courts busy now → nothing more starts.
-    let none = app.dispatch_courts(t_id).await.expect("dispatch 2");
+    let none = app.dispatch_courts(t_id).await.expect("dispatch 2").started;
     assert!(none.is_empty(), "no free court");
 
     // Finish one started match → its court frees.
@@ -195,7 +195,7 @@ async fn dispatch_courts_starts_free_courts() {
         .expect("finish one");
 
     // One free court → the third match starts.
-    let third = app.dispatch_courts(t_id).await.expect("dispatch 3");
+    let third = app.dispatch_courts(t_id).await.expect("dispatch 3").started;
     assert_eq!(third.len(), 1, "freed court gets the last match");
     assert!(!first.contains(&third[0]), "a different match started");
 }

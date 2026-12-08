@@ -341,7 +341,12 @@ dispatch api tid =
     Http.post
         { url = api ++ "/tournaments/" ++ tid ++ "/dispatch"
         , body = Http.emptyBody
-        , expect = ApiError.expectJson Dispatched (D.field "started" (D.list D.string))
+        , expect =
+            ApiError.expectJson Dispatched
+                (D.map2 DispatchResult
+                    (D.field "started" (D.list D.string))
+                    (D.field "resting" D.int)
+                )
         }
 
 

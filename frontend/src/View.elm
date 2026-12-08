@@ -62,6 +62,12 @@ viewAdmin model =
 
                 Nothing ->
                     text ""
+            , case model.notice of
+                Just notice ->
+                    div [ class "panel muted" ] [ text notice ]
+
+                Nothing ->
+                    text ""
             , case model.sel of
                 Just s ->
                     div []

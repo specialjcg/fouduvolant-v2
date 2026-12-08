@@ -1,7 +1,7 @@
-module HelpersTest exposing (suite)
+module HelpersTest exposing (dispatchSuite, suite)
 
 import Expect
-import Helpers exposing (plural, poolCount, poolLabel)
+import Helpers exposing (dispatchNotice, plural, poolCount, poolLabel)
 import Test exposing (Test, describe, test)
 
 
@@ -42,4 +42,33 @@ suite =
             , test "surrounding spaces are ignored" <|
                 \_ -> poolCount 10 " 2 " |> Expect.equal (Ok 2)
             ]
+        ]
+
+
+dispatchSuite : Test
+dispatchSuite =
+    let
+        court name current =
+            { court = name, current = current, next = Nothing, previews = [] }
+
+        board courts =
+            { courts = courts, matches = [] }
+    in
+    describe "dispatchNotice"
+        [ test "says nothing when a match started" <|
+            \_ ->
+                dispatchNotice (board [ court "c1" Nothing ]) { started = [ "m1" ], resting = 0 }
+                    |> Expect.equal Nothing
+        , test "explains matches held back for rest" <|
+            \_ ->
+                dispatchNotice (board [ court "c1" Nothing ]) { started = [], resting = 2 }
+                    |> Expect.equal (Just "2 matchs prêts en attente : équipes au repos")
+        , test "explains that every court is busy" <|
+            \_ ->
+                dispatchNotice (board [ court "c1" (Just "m1") ]) { started = [], resting = 0 }
+                    |> Expect.equal (Just "Aucun terrain libre")
+        , test "explains that nothing is ready on a free court" <|
+            \_ ->
+                dispatchNotice (board [ court "c1" Nothing ]) { started = [], resting = 0 }
+                    |> Expect.equal (Just "Aucun match prêt")
         ]

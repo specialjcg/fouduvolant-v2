@@ -3,11 +3,11 @@
 
 use domain::ids::{CourtId, MatchId, TeamId, TournamentId};
 use domain::matches::MatchCommand;
-use domain::scheduling::{plan, SchedStatus};
+use domain::scheduling::{decide_dispatch, plan, SchedStatus};
 use domain::score::SetScore;
 use domain::tournament::TournamentCommand;
 
-use crate::{App, AppError};
+use crate::{App, AppError, DispatchReport};
 
 impl App {
     /// Start a match on a court, refusing if another match is already in progress
@@ -83,10 +83,10 @@ impl App {
     pub async fn dispatch_courts(
         &self,
         tournament_id: TournamentId,
-    ) -> Result<Vec<MatchId>, AppError> {
+    ) -> Result<DispatchReport, AppError> {
         let courts = self.tournament_courts(tournament_id).await?;
         if courts.is_empty() {
-            return Ok(Vec::new());
+            return Ok(DispatchReport::default());
         }
         let projection = self.match_projection(tournament_id).await?;
         let views: Vec<_> = projection
@@ -96,39 +96,19 @@ impl App {
             .collect();
 
         let map = self.pool_court_map(tournament_id).await?;
-        let plans = plan(&views, &courts, &map);
+        let decision = decide_dispatch(&plan(&views, &courts, &map), &views);
 
-        // Teams already on court; a team must never be started into a second
-        // simultaneous match, even if two plans land on it in the same pass.
-        let mut playing: std::collections::HashSet<TeamId> = views
-            .iter()
-            .filter(|v| v.status == SchedStatus::Playing)
-            .flat_map(|v| [v.team_a, v.team_b])
-            .collect();
-
-        let mut started = Vec::new();
-        for cp in plans {
-            if cp.current.is_some() {
-                continue;
-            }
-            let Some(next) = cp.next else { continue };
-            if next.needs_rest {
-                continue;
-            }
-            let Some(nv) = views.iter().find(|v| v.id == next.match_id) else {
-                continue;
-            };
-            if playing.contains(&nv.team_a) || playing.contains(&nv.team_b) {
-                continue;
-            }
-            self.match_cmd(next.match_id, MatchCommand::Start { court_id: cp.court })
+        let mut started = Vec::with_capacity(decision.to_start.len());
+        for (match_id, court_id) in decision.to_start {
+            self.match_cmd(match_id, MatchCommand::Start { court_id })
                 .await
                 .map_err(|e| AppError::Command(e.to_string()))?;
-            playing.insert(nv.team_a);
-            playing.insert(nv.team_b);
-            started.push(next.match_id);
+            started.push(match_id);
         }
-        Ok(started)
+        Ok(DispatchReport {
+            started,
+            resting: decision.resting,
+        })
     }
 
     /// Record a set, then — for a bracket match — advance the draw so any match

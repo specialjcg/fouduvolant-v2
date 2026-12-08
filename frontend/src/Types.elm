@@ -15,6 +15,7 @@ type alias Model =
     , sel : Maybe Sel
     , newName : String
     , err : Maybe String
+    , notice : Maybe String
     , wantStep : Step
     , showPast : Bool
     , now : Time.Posix
@@ -181,6 +182,13 @@ type alias ForecastMatch =
     }
 
 
+{-| What an automatic dispatch did: matches started, ready matches held for rest. -}
+type alias DispatchResult =
+    { started : List String
+    , resting : Int
+    }
+
+
 type alias CourtPlan =
     { court : String, current : Maybe String, next : Maybe Sugg, previews : List Sugg }
 
@@ -264,7 +272,7 @@ type Msg
     | SetTeamB String
     | ScheduleMatch
     | Dispatch
-    | Dispatched (Result ApiError (List String))
+    | Dispatched (Result ApiError DispatchResult)
     | StartMatch String String
     | SetScore String Int String
     | SubmitScore String

@@ -56,6 +56,7 @@ init flags =
       , sel = Nothing
       , newName = ""
       , err = Nothing
+      , notice = Nothing
       , wantStep = want
       , showPast = flags.showPast
       , now = Time.millisToPosix 0
@@ -452,8 +453,10 @@ update msg model =
         Dispatch ->
             withSel model (\s -> ( model, dispatch model.api s.id ))
 
-        Dispatched (Ok _) ->
-            ( model, refresh model )
+        Dispatched (Ok result) ->
+            ( { model | notice = Maybe.andThen (\s -> dispatchNotice s.board result) model.sel }
+            , refresh model
+            )
 
         Dispatched (Err e) ->
             ( { model | err = Just (ApiError.toMessage e) }, Cmd.none )
@@ -610,7 +613,7 @@ update msg model =
             ( mapSel restoreHeldRequest model, Cmd.none )
 
         Mutated (Ok _) ->
-            ( { model | err = Nothing }, refresh model )
+            ( { model | err = Nothing, notice = Nothing }, refresh model )
 
         Mutated (Err e) ->
             ( { model | err = Just (ApiError.toMessage e) }, refresh model )
