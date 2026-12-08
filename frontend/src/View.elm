@@ -12,7 +12,7 @@ import View.List exposing (viewList)
 import View.Pools exposing (viewPools)
 import View.Public exposing (viewPublic)
 import View.Schedule exposing (viewSchedule)
-import View.ScoreConfirm exposing (scoreConfirmModal)
+import View.HeldRequest exposing (heldRequestModal)
 import View.Standings exposing (viewStandings)
 import View.Teams exposing (viewTeams)
 
@@ -66,7 +66,7 @@ viewAdmin model =
                 Just s ->
                     div []
                         [ viewTournament model.showPast model.now model.zone s
-                        , scoreConfirmModal s
+                        , heldRequestModal s
                         ]
 
                 Nothing ->

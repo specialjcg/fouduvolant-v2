@@ -1,12 +1,13 @@
 //! HTTP error type and mappings from the application/aggregate errors.
 
 use axum::{
+    Json,
     http::StatusCode,
     response::{IntoResponse, Response},
-    Json,
 };
 
 use app::{AggregateError, AppError};
+use domain::name::NameError;
 
 /// An HTTP error with a status and a user-facing message.
 #[derive(Debug)]
@@ -25,8 +26,18 @@ impl ApiError {
         }
     }
 
+    pub(crate) fn unprocessable(message: String) -> Self {
+        Self::new(StatusCode::UNPROCESSABLE_ENTITY, message)
+    }
+
     pub(crate) fn not_found(what: &str) -> Self {
         Self::new(StatusCode::NOT_FOUND, format!("{what} introuvable"))
+    }
+
+    /// Name the input the error is about, e.g. one line of a team import.
+    pub(crate) fn about(mut self, subject: &str) -> Self {
+        self.message = format!("« {subject} » : {}", self.message);
+        self
     }
 
     /// JSON body: the message, plus `confirm: true` when re-sending the request
@@ -58,6 +69,12 @@ impl<E: std::error::Error> From<AggregateError<E>> for ApiError {
             ),
             _ => Self::new(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
         }
+    }
+}
+
+impl From<NameError> for ApiError {
+    fn from(e: NameError) -> Self {
+        Self::new(StatusCode::UNPROCESSABLE_ENTITY, e.to_string())
     }
 }
 
@@ -101,6 +118,17 @@ mod tests {
         assert_eq!(
             error.body(),
             serde_json::json!({ "error": "modification simultanée : réessayer" })
+        );
+    }
+
+    #[test]
+    fn refused_name_is_unprocessable_and_says_which_input() {
+        let error = ApiError::from(NameError::Empty).about("ligne 3");
+
+        assert_eq!(error.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            error.body(),
+            serde_json::json!({ "error": "« ligne 3 » : nom vide" })
         );
     }
 

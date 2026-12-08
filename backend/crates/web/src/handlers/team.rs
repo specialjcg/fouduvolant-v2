@@ -1,16 +1,17 @@
 use std::sync::Arc;
 
 use axum::{
+    Json,
     extract::{Path, State},
     http::StatusCode,
     response::{IntoResponse, Response},
-    Json,
 };
 use uuid::Uuid;
 
 use app::App;
 use domain::ids::{TeamId, TournamentId};
-use domain::tournament::TournamentCommand;
+use domain::name::{Name, first_taken_name};
+use domain::tournament::{TournamentCommand, TournamentError::DuplicateTeamName};
 
 use crate::dto::*;
 use crate::error::ApiError;
@@ -25,7 +26,7 @@ pub(crate) async fn register_team(
         TournamentId(id),
         TournamentCommand::RegisterTeam {
             team_id,
-            name: body.name,
+            name: Name::parse(&body.name)?,
             player1: body.player1,
             player2: body.player2,
         },
@@ -39,22 +40,34 @@ pub(crate) async fn import_teams(
     Path(id): Path<Uuid>,
     Json(body): Json<ImportTeams>,
 ) -> Result<Response, ApiError> {
+    let names = body
+        .names
+        .iter()
+        .filter(|raw| !raw.trim().is_empty())
+        .map(|raw| Name::parse(raw).map_err(|error| ApiError::from(error).about(raw.trim())))
+        .collect::<Result<Vec<_>, _>>()?;
+    let existing: Vec<String> = app
+        .tournament_view(TournamentId(id))
+        .await?
+        .map(|view| view.teams.into_iter().map(|team| team.name).collect())
+        .unwrap_or_default();
+    if let Some(taken) = first_taken_name(&existing, &names) {
+        return Err(ApiError::unprocessable(DuplicateTeamName.to_string()).about(taken.as_str()));
+    }
     let mut created = 0;
-    for raw in body.names {
-        let name = raw.trim();
-        if name.is_empty() {
-            continue;
-        }
+    for name in names {
+        let label = name.as_str().to_owned();
         app.tournament(
             TournamentId(id),
             TournamentCommand::RegisterTeam {
                 team_id: TeamId::new(),
-                name: name.to_string(),
+                name,
                 player1: String::new(),
                 player2: String::new(),
             },
         )
-        .await?;
+        .await
+        .map_err(|error| ApiError::from(error).about(&label))?;
         created += 1;
     }
     Ok((StatusCode::CREATED, Json(ImportResult { created })).into_response())
@@ -70,7 +83,7 @@ pub(crate) async fn edit_team(
         TournamentId(id),
         TournamentCommand::EditTeam {
             team_id: TeamId(team_id),
-            name: body.name,
+            name: Name::parse(&body.name)?,
             player1: body.player1,
             player2: body.player2,
         },

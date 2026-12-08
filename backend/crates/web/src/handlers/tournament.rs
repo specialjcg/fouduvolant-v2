@@ -1,15 +1,16 @@
 use std::sync::Arc;
 
 use axum::{
+    Json,
     extract::{Path, State},
     http::StatusCode,
     response::{IntoResponse, Response},
-    Json,
 };
 use uuid::Uuid;
 
 use app::App;
 use domain::ids::TournamentId;
+use domain::name::Name;
 use domain::tournament::TournamentCommand;
 
 use crate::dto::*;
@@ -28,7 +29,7 @@ pub(crate) async fn create_tournament(
         id,
         TournamentCommand::Create {
             tournament_id: id,
-            name: body.name,
+            name: Name::parse(&body.name)?,
             pool_format: body.pool_format,
             bracket_format: body.bracket_format,
         },

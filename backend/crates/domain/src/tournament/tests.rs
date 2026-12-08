@@ -1,4 +1,3 @@
-
 use super::*;
 
 async fn exec(
@@ -51,7 +50,7 @@ async fn cannot_create_twice() {
         &mut t,
         TournamentCommand::Create {
             tournament_id: TournamentId::new(),
-            name: "X".into(),
+            name: Name::parse("X").expect("valid name"),
             pool_format: MatchFormat::BestOf1,
             bracket_format: MatchFormat::BestOf3,
         },
@@ -69,7 +68,7 @@ async fn rejects_duplicate_team() {
         &mut t,
         TournamentCommand::RegisterTeam {
             team_id: id,
-            name: "A".into(),
+            name: Name::parse("A").expect("valid name"),
             player1: "A1".into(),
             player2: "A2".into(),
         },
@@ -80,7 +79,7 @@ async fn rejects_duplicate_team() {
         &mut t,
         TournamentCommand::RegisterTeam {
             team_id: id,
-            name: "A".into(),
+            name: Name::parse("A").expect("valid name"),
             player1: "A1".into(),
             player2: "A2".into(),
         },
@@ -126,7 +125,7 @@ async fn full_setup_flow() {
             &mut t,
             TournamentCommand::RegisterTeam {
                 team_id: id,
-                name: name.into(),
+                name: Name::parse(name).expect("valid name"),
                 player1: String::new(),
                 player2: String::new(),
             },
@@ -168,7 +167,7 @@ async fn pool_phase(a: TeamId, b: TeamId) -> Tournament {
             &mut t,
             TournamentCommand::RegisterTeam {
                 team_id: id,
-                name: name.into(),
+                name: Name::parse(name).expect("valid name"),
                 player1: String::new(),
                 player2: String::new(),
             },
@@ -206,12 +205,12 @@ async fn pool_phase(a: TeamId, b: TeamId) -> Tournament {
 async fn regenerating_pools_drops_stale_pins() {
     let mut t = created();
     let (a, b) = (TeamId::new(), TeamId::new());
-    for id in [a, b] {
+    for (id, name) in [(a, "A"), (b, "B")] {
         exec(
             &mut t,
             TournamentCommand::RegisterTeam {
                 team_id: id,
-                name: "T".into(),
+                name: Name::parse(name).expect("valid name"),
                 player1: String::new(),
                 player2: String::new(),
             },
@@ -290,7 +289,7 @@ async fn forfeit_in_draft_is_rejected() {
         &mut t,
         TournamentCommand::RegisterTeam {
             team_id: a,
-            name: "A".into(),
+            name: Name::parse("A").expect("valid name"),
             player1: String::new(),
             player2: String::new(),
         },
@@ -312,7 +311,7 @@ async fn edit_team_emits_event_even_after_draft() {
         &mut t,
         TournamentCommand::EditTeam {
             team_id: a,
-            name: "A corrigé".into(),
+            name: Name::parse("A corrigé").expect("valid name"),
             player1: "Jean".into(),
             player2: "Marie".into(),
         },
@@ -338,7 +337,7 @@ async fn edit_unknown_team_is_rejected() {
         &mut t,
         TournamentCommand::EditTeam {
             team_id: TeamId::new(),
-            name: "X".into(),
+            name: Name::parse("X").expect("valid name"),
             player1: String::new(),
             player2: String::new(),
         },
@@ -379,4 +378,237 @@ async fn forfeit_emits_event_then_is_idempotent() {
         .await
         .unwrap();
     assert!(again.is_empty());
+}
+
+async fn register(t: &mut Tournament, name: &str) -> Result<TeamId, TournamentError> {
+    let team_id = TeamId::new();
+    for event in exec(
+        t,
+        TournamentCommand::RegisterTeam {
+            team_id,
+            name: Name::parse(name).expect("valid name"),
+            player1: String::new(),
+            player2: String::new(),
+        },
+    )
+    .await?
+    {
+        t.apply(event);
+    }
+    Ok(team_id)
+}
+
+async fn rename(
+    t: &mut Tournament,
+    team_id: TeamId,
+    name: &str,
+) -> Result<Vec<TournamentEvent>, TournamentError> {
+    exec(
+        t,
+        TournamentCommand::EditTeam {
+            team_id,
+            name: Name::parse(name).expect("valid name"),
+            player1: String::new(),
+            player2: String::new(),
+        },
+    )
+    .await
+}
+
+fn pool_of(teams: &[TeamId]) -> Pool {
+    Pool {
+        id: PoolId::new(),
+        name: "P".into(),
+        teams: teams.to_vec(),
+    }
+}
+
+async fn apply_all(t: &mut Tournament, cmd: TournamentCommand) -> Result<(), TournamentError> {
+    for event in exec(t, cmd).await? {
+        t.apply(event);
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_team_name_already_taken_is_refused_whatever_the_case() {
+    let mut t = created();
+    register(&mut t, "Les Fous").await.unwrap();
+
+    let err = register(&mut t, "les   FOUS").await.unwrap_err();
+
+    assert_eq!(err, TournamentError::DuplicateTeamName);
+}
+
+#[tokio::test]
+async fn a_removed_team_frees_its_name() {
+    let mut t = created();
+    let gone = register(&mut t, "Les Fous").await.unwrap();
+    apply_all(&mut t, TournamentCommand::RemoveTeam { team_id: gone })
+        .await
+        .unwrap();
+
+    let again = register(&mut t, "Les Fous").await;
+
+    assert!(again.is_ok());
+}
+
+#[tokio::test]
+async fn renaming_a_team_to_another_teams_name_is_refused() {
+    let mut t = created();
+    register(&mut t, "Alpha").await.unwrap();
+    let bravo = register(&mut t, "Bravo").await.unwrap();
+
+    let err = rename(&mut t, bravo, "ALPHA").await.unwrap_err();
+
+    assert_eq!(err, TournamentError::DuplicateTeamName);
+}
+
+#[tokio::test]
+async fn a_team_can_change_the_case_of_its_own_name() {
+    let mut t = created();
+    let alpha = register(&mut t, "alpha").await.unwrap();
+
+    let renamed = rename(&mut t, alpha, "Alpha").await;
+
+    assert!(renamed.is_ok());
+}
+
+#[tokio::test]
+async fn a_renamed_team_frees_its_old_name() {
+    let mut t = created();
+    let alpha = register(&mut t, "Alpha").await.unwrap();
+    for event in rename(&mut t, alpha, "Zulu").await.unwrap() {
+        t.apply(event);
+    }
+
+    let again = register(&mut t, "Alpha").await;
+
+    assert!(again.is_ok());
+}
+
+#[tokio::test]
+async fn up_to_the_maximum_number_of_courts_is_accepted() {
+    let mut t = created();
+    let courts = (0..MAX_COURTS).map(|_| CourtId::new()).collect();
+
+    let configured = exec(&mut t, TournamentCommand::ConfigureCourts { courts }).await;
+
+    assert!(configured.is_ok());
+}
+
+#[tokio::test]
+async fn more_courts_than_the_maximum_are_refused() {
+    let mut t = created();
+    let courts = (0..=MAX_COURTS).map(|_| CourtId::new()).collect();
+
+    let err = exec(&mut t, TournamentCommand::ConfigureCourts { courts })
+        .await
+        .unwrap_err();
+
+    assert_eq!(err, TournamentError::TooManyCourts);
+}
+
+#[tokio::test]
+async fn a_pool_of_a_single_team_is_refused() {
+    let mut t = created();
+    let alpha = register(&mut t, "Alpha").await.unwrap();
+    let bravo = register(&mut t, "Bravo").await.unwrap();
+    let charlie = register(&mut t, "Charlie").await.unwrap();
+
+    let err = exec(
+        &mut t,
+        TournamentCommand::GeneratePools {
+            pools: vec![pool_of(&[alpha, bravo]), pool_of(&[charlie])],
+        },
+    )
+    .await
+    .unwrap_err();
+
+    assert!(matches!(err, TournamentError::InvalidPools(_)));
+}
+
+#[tokio::test]
+async fn a_pool_of_two_teams_is_accepted() {
+    let mut t = created();
+    let alpha = register(&mut t, "Alpha").await.unwrap();
+    let bravo = register(&mut t, "Bravo").await.unwrap();
+
+    let pooled = exec(
+        &mut t,
+        TournamentCommand::GeneratePools {
+            pools: vec![pool_of(&[alpha, bravo])],
+        },
+    )
+    .await;
+
+    assert!(pooled.is_ok());
+}
+
+#[tokio::test]
+async fn the_pool_phase_cannot_start_with_a_team_left_out_of_the_pools() {
+    let mut t = created();
+    let alpha = register(&mut t, "Alpha").await.unwrap();
+    let bravo = register(&mut t, "Bravo").await.unwrap();
+    apply_all(
+        &mut t,
+        TournamentCommand::GeneratePools {
+            pools: vec![pool_of(&[alpha, bravo])],
+        },
+    )
+    .await
+    .unwrap();
+    apply_all(
+        &mut t,
+        TournamentCommand::ConfigureCourts {
+            courts: vec![CourtId::new()],
+        },
+    )
+    .await
+    .unwrap();
+    register(&mut t, "Charlie").await.unwrap();
+
+    let err = exec(&mut t, TournamentCommand::StartPoolPhase)
+        .await
+        .unwrap_err();
+
+    assert!(matches!(err, TournamentError::CannotStartPoolPhase(_)));
+}
+
+#[tokio::test]
+async fn a_pool_can_be_pinned_to_a_court_during_the_pool_phase() {
+    let mut t = created();
+    let alpha = register(&mut t, "Alpha").await.unwrap();
+    let bravo = register(&mut t, "Bravo").await.unwrap();
+    let pool = pool_of(&[alpha, bravo]);
+    let pool_id = pool.id;
+    let court = CourtId::new();
+    apply_all(
+        &mut t,
+        TournamentCommand::GeneratePools { pools: vec![pool] },
+    )
+    .await
+    .unwrap();
+    apply_all(
+        &mut t,
+        TournamentCommand::ConfigureCourts {
+            courts: vec![court],
+        },
+    )
+    .await
+    .unwrap();
+    apply_all(&mut t, TournamentCommand::StartPoolPhase)
+        .await
+        .unwrap();
+
+    let pinned = exec(
+        &mut t,
+        TournamentCommand::AssignPoolCourt {
+            pool_id,
+            court_id: court,
+        },
+    )
+    .await;
+
+    assert!(pinned.is_ok(), "{pinned:?}");
 }

@@ -128,4 +128,7 @@ pub(crate) struct GenerateBracket {
     /// pools (repêchage des meilleurs 2e/3e). Never truncates below top-N.
     #[serde(default)]
     pub(crate) total_qualified: Option<usize>,
+    /// Draw even though pool matches remain unplayed (confirmed by the organiser).
+    #[serde(default)]
+    pub(crate) force: bool,
 }

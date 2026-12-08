@@ -12,6 +12,7 @@ pub mod bracket;
 pub mod generation;
 pub mod ids;
 pub mod matches;
+pub mod name;
 pub mod projections;
 pub mod scheduling;
 pub mod score;

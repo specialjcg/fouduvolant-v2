@@ -120,6 +120,9 @@ pub enum TournamentError {
     /// A team id was registered twice.
     #[error("équipe déjà inscrite")]
     DuplicateTeam,
+    /// Another team already uses this name (case and spacing ignored).
+    #[error("une équipe porte déjà ce nom")]
+    DuplicateTeamName,
     /// A referenced team is not registered.
     #[error("équipe inconnue")]
     UnknownTeam,
@@ -132,6 +135,9 @@ pub enum TournamentError {
     /// Court list is invalid.
     #[error("terrains invalides : {0}")]
     InvalidCourts(&'static str),
+    /// More courts than [`MAX_COURTS`].
+    #[error("terrains invalides : {MAX_COURTS} terrains au plus")]
+    TooManyCourts,
     /// Pool→court assignment is invalid.
     #[error("affectation de la poule au terrain impossible : {0}")]
     CannotAssign(&'static str),

@@ -8,7 +8,7 @@ pub enum TournamentCommand {
         /// Identity of the tournament.
         tournament_id: TournamentId,
         /// Display name.
-        name: String,
+        name: Name,
         /// Format for pool matches.
         pool_format: MatchFormat,
         /// Format for bracket matches.
@@ -19,7 +19,7 @@ pub enum TournamentCommand {
         /// Team identity.
         team_id: TeamId,
         /// Team display name.
-        name: String,
+        name: Name,
         /// First player.
         player1: String,
         /// Second player.
@@ -32,7 +32,7 @@ pub enum TournamentCommand {
         /// Team to edit.
         team_id: TeamId,
         /// New team display name.
-        name: String,
+        name: Name,
         /// New first player.
         player1: String,
         /// New second player.

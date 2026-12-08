@@ -1,5 +1,12 @@
 use super::*;
 
+/// Most courts a tournament can declare: well above the largest halls, low
+/// enough to catch a typo.
+pub const MAX_COURTS: usize = 40;
+
+/// Fewest teams in a pool: one team alone would play no match.
+pub const MIN_POOL_TEAMS: usize = 2;
+
 /// Lifecycle phase of a tournament.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum Phase {
@@ -33,6 +40,9 @@ pub struct Tournament {
     pub(super) phase: Phase,
     name: String,
     teams: Vec<TeamId>,
+    /// Comparison key ([`name_key`]) of each team's current name.
+    #[serde(default)]
+    team_name_keys: std::collections::HashMap<TeamId, String>,
     /// Teams that forfeited after the draft (kept in `teams`; badged out).
     forfeited: Vec<TeamId>,
     pools: Vec<Pool>,
@@ -75,7 +85,7 @@ impl Aggregate for Tournament {
                 sink.write(
                     TournamentEvent::Created {
                         tournament_id,
-                        name,
+                        name: name.into(),
                         pool_format,
                         bracket_format,
                     },
@@ -94,10 +104,13 @@ impl Aggregate for Tournament {
                 if self.teams.contains(&team_id) {
                     return Err(E::DuplicateTeam);
                 }
+                if self.name_taken(&name, None) {
+                    return Err(E::DuplicateTeamName);
+                }
                 sink.write(
                     TournamentEvent::TeamRegistered {
                         team_id,
-                        name,
+                        name: name.into(),
                         player1,
                         player2,
                     },
@@ -117,10 +130,13 @@ impl Aggregate for Tournament {
                 if !self.teams.contains(&team_id) {
                     return Err(E::UnknownTeam);
                 }
+                if self.name_taken(&name, Some(team_id)) {
+                    return Err(E::DuplicateTeamName);
+                }
                 sink.write(
                     TournamentEvent::TeamEdited {
                         team_id,
-                        name,
+                        name: name.into(),
                         player1,
                         player2,
                     },
@@ -177,6 +193,9 @@ impl Aggregate for Tournament {
                 if courts.is_empty() {
                     return Err(E::InvalidCourts("au moins un terrain est requis"));
                 }
+                if courts.len() > MAX_COURTS {
+                    return Err(E::TooManyCourts);
+                }
                 let mut seen = courts.clone();
                 seen.sort();
                 seen.dedup();
@@ -214,6 +233,11 @@ impl Aggregate for Tournament {
                 if self.courts.is_empty() {
                     return Err(E::CannotStartPoolPhase("aucun terrain"));
                 }
+                if !self.every_team_is_pooled() {
+                    return Err(E::CannotStartPoolPhase(
+                        "des équipes ne sont dans aucune poule",
+                    ));
+                }
                 sink.write(TournamentEvent::PoolPhaseStarted, self).await;
             }
 
@@ -246,14 +270,16 @@ impl Aggregate for Tournament {
                 self.pool_format = pool_format;
                 self.bracket_format = bracket_format;
             }
-            TournamentEvent::TeamRegistered { team_id, .. } => {
+            TournamentEvent::TeamRegistered { team_id, name, .. } => {
                 self.teams.push(team_id);
+                self.team_name_keys.insert(team_id, name_key(&name));
             }
-            TournamentEvent::TeamEdited { .. } => {
-                // Names/players live only in events; aggregate state keeps ids.
+            TournamentEvent::TeamEdited { team_id, name, .. } => {
+                self.team_name_keys.insert(team_id, name_key(&name));
             }
             TournamentEvent::TeamRemoved { team_id } => {
                 self.teams.retain(|t| *t != team_id);
+                self.team_name_keys.remove(&team_id);
             }
             TournamentEvent::TeamForfeited { team_id } => {
                 if !self.forfeited.contains(&team_id) {
@@ -307,6 +333,19 @@ impl Tournament {
         }
     }
 
+    fn name_taken(&self, name: &Name, renamed_team: Option<TeamId>) -> bool {
+        let key = name.key();
+        self.team_name_keys
+            .iter()
+            .any(|(team, taken)| Some(*team) != renamed_team && *taken == key)
+    }
+
+    fn every_team_is_pooled(&self) -> bool {
+        self.teams
+            .iter()
+            .all(|team| self.pools.iter().any(|pool| pool.teams.contains(team)))
+    }
+
     fn validate_pools(&self, pools: &[Pool]) -> Result<(), TournamentError> {
         use TournamentError::InvalidPools;
         if pools.is_empty() {
@@ -314,8 +353,8 @@ impl Tournament {
         }
         let mut seen: Vec<TeamId> = Vec::new();
         for pool in pools {
-            if pool.teams.is_empty() {
-                return Err(InvalidPools("une poule est vide"));
+            if pool.teams.len() < MIN_POOL_TEAMS {
+                return Err(InvalidPools("une poule compte moins de 2 équipes"));
             }
             for team in &pool.teams {
                 if !self.teams.contains(team) {

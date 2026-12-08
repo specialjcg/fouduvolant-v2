@@ -155,7 +155,7 @@ update msg model =
         GenBracket ->
             withSel model
                 (\s ->
-                    ( model, genBracket model.api s.id (Maybe.withDefault 2 (String.toInt s.perPool)) (String.toInt s.totalQualified) )
+                    ( model, genBracket model.api s.id (drawRequest s) )
                 )
 
         AdvanceBracket ->
@@ -180,7 +180,7 @@ update msg model =
 
         BracketResetForRegen (Ok _) ->
             withSel model
-                (\s -> ( model, genBracket model.api s.id (Maybe.withDefault 2 (String.toInt s.perPool)) (String.toInt s.totalQualified) ))
+                (\s -> ( model, genBracket model.api s.id (drawRequest s) ))
 
         BracketResetForRegen (Err e) ->
             ( { model | err = Just (ApiError.toMessage e) }, Cmd.none )
@@ -585,28 +585,35 @@ update msg model =
             ( model, refresh model )
 
         ScoreSent submission (Err (NeedsConfirmation reason)) ->
-            ( mapSel (\s -> { s | confirmScore = Just { submission = submission, reason = reason } }) model
-            , Cmd.none
-            )
+            ( holdForConfirmation (HeldScore submission) reason model, Cmd.none )
 
         ScoreSent _ (Err e) ->
             ( { model | err = Just (ApiError.toMessage e) }, refresh model )
 
-        ConfirmScore ->
+        DrawSent _ (Ok ()) ->
+            ( { model | err = Nothing }, refresh model )
+
+        DrawSent draw (Err (NeedsConfirmation reason)) ->
+            ( holdForConfirmation (HeldDraw draw) reason model, Cmd.none )
+
+        DrawSent _ (Err e) ->
+            ( { model | err = Just (ApiError.toMessage e) }, refresh model )
+
+        ConfirmHeld ->
             withSel model
                 (\s ->
-                    case s.confirmScore of
+                    case s.confirmation of
                         Just pending ->
-                            ( mapSel (\x -> { x | confirmScore = Nothing }) model
-                            , sendConfirmedScore model.api pending.submission
+                            ( mapSel (\x -> { x | confirmation = Nothing }) model
+                            , sendConfirmed model.api s.id pending.request
                             )
 
                         Nothing ->
                             ( model, Cmd.none )
                 )
 
-        CancelScore ->
-            ( mapSel restoreHeldScore model, Cmd.none )
+        CancelHeld ->
+            ( mapSel restoreHeldRequest model, Cmd.none )
 
         Mutated (Ok _) ->
             ( { model | err = Nothing }, refresh model )
@@ -650,7 +657,7 @@ mergeView wantStep prev v =
             , editing = Nothing
             , dragged = Nothing
             , confirmForfeit = Nothing
-            , confirmScore = Nothing
+            , confirmation = Nothing
             , forfeitOpen = Nothing
             , scheduleSearch = ""
             , scheduleHideDone = False
@@ -659,15 +666,15 @@ mergeView wantStep prev v =
             }
 
 
-{-| Drop a held-back score and put it back in its inputs so the operator can
-fix the typo.
+{-| Drop a held-back request; a score goes back into its inputs so the
+operator can fix the typo.
 -}
-restoreHeldScore : Sel -> Sel
-restoreHeldScore s =
-    case s.confirmScore of
-        Just { submission } ->
+restoreHeldRequest : Sel -> Sel
+restoreHeldRequest s =
+    case Maybe.map .request s.confirmation of
+        Just (HeldScore submission) ->
             { s
-                | confirmScore = Nothing
+                | confirmation = Nothing
                 , scores = Dict.insert submission.matchId ( String.fromInt submission.a, String.fromInt submission.b ) s.scores
                 , editing =
                     case submission.action of
@@ -678,8 +685,33 @@ restoreHeldScore s =
                             Just submission.matchId
             }
 
+        Just (HeldDraw _) ->
+            { s | confirmation = Nothing }
+
         Nothing ->
             s
+
+
+holdForConfirmation : HeldRequest -> String -> Model -> Model
+holdForConfirmation request reason =
+    mapSel (\s -> { s | confirmation = Just { request = request, reason = reason } })
+
+
+sendConfirmed : String -> String -> HeldRequest -> Cmd Msg
+sendConfirmed api tid request =
+    case request of
+        HeldScore submission ->
+            sendConfirmedScore api submission
+
+        HeldDraw draw ->
+            sendConfirmedDraw api tid draw
+
+
+drawRequest : Sel -> DrawRequest
+drawRequest s =
+    { perPool = Maybe.withDefault 2 (String.toInt s.perPool)
+    , totalQualified = String.toInt s.totalQualified
+    }
 
 
 mapSel : (Sel -> Sel) -> Model -> Model

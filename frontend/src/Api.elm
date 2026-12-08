@@ -100,20 +100,34 @@ loadBracket api id =
         }
 
 
-genBracket : String -> String -> Int -> Maybe Int -> Cmd Msg
-genBracket api tid perPool totalQualified =
-    postEmpty api
-        ("/tournaments/" ++ tid ++ "/bracket")
-        (E.object
-            (( "per_pool", E.int perPool )
-                :: (case totalQualified of
-                        Just t ->
-                            [ ( "total_qualified", E.int t ) ]
+{-| Draw the bracket; the server may hold it back while pool matches remain (HTTP 409). -}
+genBracket : String -> String -> DrawRequest -> Cmd Msg
+genBracket api tid draw =
+    Http.post
+        { url = api ++ "/tournaments/" ++ tid ++ "/bracket"
+        , body = Http.jsonBody (drawBody draw False)
+        , expect = ApiError.expectNothing (DrawSent draw)
+        }
 
-                        Nothing ->
-                            []
-                   )
-            )
+
+{-| Re-send a draw the operator confirmed. -}
+sendConfirmedDraw : String -> String -> DrawRequest -> Cmd Msg
+sendConfirmedDraw api tid draw =
+    postEmpty api ("/tournaments/" ++ tid ++ "/bracket") (drawBody draw True)
+
+
+drawBody : DrawRequest -> Bool -> E.Value
+drawBody draw confirmed =
+    E.object
+        (( "per_pool", E.int draw.perPool )
+            :: ( "force", E.bool confirmed )
+            :: (case draw.totalQualified of
+                    Just total ->
+                        [ ( "total_qualified", E.int total ) ]
+
+                    Nothing ->
+                        []
+               )
         )
 
 

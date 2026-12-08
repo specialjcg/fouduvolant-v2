@@ -46,7 +46,7 @@ type alias Sel =
     , editing : Maybe String
     , dragged : Maybe String
     , confirmForfeit : Maybe String
-    , confirmScore : Maybe PendingScore
+    , confirmation : Maybe PendingConfirmation
     , forfeitOpen : Maybe String
     , scheduleSearch : String
     , scheduleHideDone : Bool
@@ -70,9 +70,22 @@ type alias ScoreSubmission =
     }
 
 
-{-| A score the server held back until the operator confirms it, with why. -}
-type alias PendingScore =
-    { submission : ScoreSubmission
+{-| Qualification settings sent with a bracket draw. -}
+type alias DrawRequest =
+    { perPool : Int
+    , totalQualified : Maybe Int
+    }
+
+
+{-| A request the server held back until the operator confirms it. -}
+type HeldRequest
+    = HeldScore ScoreSubmission
+    | HeldDraw DrawRequest
+
+
+{-| A held request and the server's reason for asking. -}
+type alias PendingConfirmation =
+    { request : HeldRequest
     , reason : String
     }
 
@@ -270,8 +283,9 @@ type Msg
     | CancelTeamEdit
     | SaveTeamEdit
     | ScoreSent ScoreSubmission (Result ApiError ())
-    | ConfirmScore
-    | CancelScore
+    | DrawSent DrawRequest (Result ApiError ())
+    | ConfirmHeld
+    | CancelHeld
     | Mutated (Result ApiError ())
     | Tick Time.Posix
     | GotZone Time.Zone

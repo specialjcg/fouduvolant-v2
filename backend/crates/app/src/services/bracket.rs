@@ -5,8 +5,9 @@ use std::collections::{HashMap, HashSet};
 
 use cqrs_es::AggregateError;
 use domain::bracket::{
-    build_bracket, spread_pools, BracketCommand, BracketError, BracketKind, BracketNode, Entrant,
+    BracketCommand, BracketError, BracketKind, BracketNode, Entrant, build_bracket, spread_pools,
 };
+use domain::generation::round_robin_pairs;
 use domain::ids::{MatchId, TeamId, TournamentId};
 use domain::matches::MatchCommand;
 use domain::scheduling::{MatchView, SchedStatus};
@@ -23,14 +24,51 @@ impl App {
     /// Idempotent: re-running with unchanged seeds just advances; with changed
     /// seeds it wipes the stale draw and redraws.
     ///
+    /// Asks for confirmation ([`AppError::NeedsConfirmation`]) while pool matches
+    /// remain unplayed: the draw would rest on provisional standings.
+    ///
     /// # Errors
-    /// Returns [`AppError`] on too few qualified teams or a store/command failure.
+    /// Returns [`AppError`] on unplayed pool matches, an out-of-range total, too
+    /// few qualified teams or a store/command failure.
     pub async fn generate_bracket(
         &self,
         tournament_id: TournamentId,
         per_pool: usize,
         total_qualified: Option<usize>,
     ) -> Result<Vec<MatchId>, AppError> {
+        let unplayed = self.unplayed_pool_matches(tournament_id).await?;
+        if unplayed > 0 {
+            return Err(AppError::NeedsConfirmation(format!(
+                "{unplayed} match(s) de poule non joué(s) : le tableau partira d'un classement provisoire"
+            )));
+        }
+        self.generate_bracket_from_current_standings(tournament_id, per_pool, total_qualified)
+            .await
+    }
+
+    /// [`Self::generate_bracket`] without the unplayed-matches check: the
+    /// organiser confirmed drawing from the current, possibly provisional, standings.
+    ///
+    /// # Errors
+    /// Returns [`AppError`] on an out-of-range total, too few qualified teams or
+    /// a store/command failure.
+    pub async fn generate_bracket_from_current_standings(
+        &self,
+        tournament_id: TournamentId,
+        per_pool: usize,
+        total_qualified: Option<usize>,
+    ) -> Result<Vec<MatchId>, AppError> {
+        let forfeited: HashSet<TeamId> = self
+            .tournament_view(tournament_id)
+            .await?
+            .map(|view| {
+                view.teams
+                    .iter()
+                    .filter(|team| team.forfeited)
+                    .map(|team| team.id)
+                    .collect()
+            })
+            .unwrap_or_default();
         let standings = self.standings(tournament_id).await?;
         let mut main: Vec<(u32, usize, TeamId)> = Vec::new();
         let mut cons: Vec<ConsEntry> = Vec::new();
@@ -44,6 +82,13 @@ impl App {
             }
         }
         if let Some(total) = total_qualified {
+            let still_playing = main
+                .iter()
+                .map(|entry| entry.2)
+                .chain(cons.iter().map(|entry| entry.2))
+                .filter(|team| !forfeited.contains(team))
+                .count();
+            check_total_qualified(total, main.len(), still_playing)?;
             promote_best_remaining(&mut main, &mut cons, total);
         }
         // Rank-major ordering keeps pools apart in the seeding.
@@ -66,7 +111,7 @@ impl App {
 
         if main_seeds.len() < 2 {
             return Err(AppError::Command(
-                "at least two qualified teams are required".into(),
+                "il faut au moins deux équipes qualifiées".into(),
             ));
         }
 
@@ -360,6 +405,28 @@ impl App {
         )
     }
 
+    /// Pool matches still to be played: a full round robin per pool, minus the
+    /// pool matches already finished (played or conceded).
+    async fn unplayed_pool_matches(&self, tournament_id: TournamentId) -> Result<usize, AppError> {
+        let view = self
+            .tournament_view(tournament_id)
+            .await?
+            .ok_or(AppError::NotFound("tournoi"))?;
+        let expected: usize = view
+            .pools
+            .iter()
+            .map(|pool| round_robin_pairs(&pool.teams).len())
+            .sum();
+        let finished = self
+            .match_projection(tournament_id)
+            .await?
+            .views()
+            .iter()
+            .filter(|view| view.pool.is_some() && view.status == SchedStatus::Done)
+            .count();
+        Ok(expected.saturating_sub(finished))
+    }
+
     async fn bracket_matches(
         &self,
         tournament_id: TournamentId,
@@ -511,6 +578,21 @@ fn stale_matches<'m>(
         .filter(move |v| !valid.contains(&unordered(v.team_a, v.team_b)))
 }
 
+/// A repêchage total must lie between the teams already qualified per pool
+/// and the teams still in the tournament.
+fn check_total_qualified(
+    total: usize,
+    qualified_per_pool: usize,
+    still_playing: usize,
+) -> Result<(), AppError> {
+    if (qualified_per_pool..=still_playing).contains(&total) {
+        return Ok(());
+    }
+    Err(AppError::Command(format!(
+        "total de qualifiés entre {qualified_per_pool} et {still_playing}"
+    )))
+}
+
 fn promote_best_remaining(
     main: &mut Vec<(u32, usize, TeamId)>,
     cons: &mut Vec<ConsEntry>,
@@ -537,6 +619,26 @@ mod tests {
 
     fn tid(n: u8) -> TeamId {
         TeamId(uuid::Uuid::from_u128(u128::from(n)))
+    }
+
+    #[test]
+    fn total_between_qualified_and_still_playing_is_accepted() {
+        assert!(check_total_qualified(4, 4, 6).is_ok());
+        assert!(check_total_qualified(6, 4, 6).is_ok());
+    }
+
+    #[test]
+    fn total_below_the_qualified_per_pool_is_refused() {
+        let refused = check_total_qualified(3, 4, 6);
+
+        assert!(
+            matches!(refused, Err(AppError::Command(m)) if m == "total de qualifiés entre 4 et 6")
+        );
+    }
+
+    #[test]
+    fn total_above_the_teams_still_playing_is_refused() {
+        assert!(check_total_qualified(7, 4, 6).is_err());
     }
 
     #[test]

@@ -9,6 +9,7 @@
 use domain::bracket::BracketKind;
 use domain::ids::{CourtId, MatchId, PoolId, TeamId, TournamentId};
 use domain::matches::MatchCommand;
+use domain::name::Name;
 use domain::scheduling::SchedStatus;
 use domain::score::MatchFormat;
 use domain::tournament::{Pool, TournamentCommand};
@@ -33,7 +34,7 @@ async fn full_tournament_and_match_flow_persists() {
         t_id,
         TournamentCommand::Create {
             tournament_id: t_id,
-            name: "Integration Open".into(),
+            name: Name::parse("Integration Open").expect("valid name"),
             pool_format: MatchFormat::BestOf1,
             bracket_format: MatchFormat::BestOf3,
         },
@@ -46,7 +47,7 @@ async fn full_tournament_and_match_flow_persists() {
             t_id,
             TournamentCommand::RegisterTeam {
                 team_id: id,
-                name: name.into(),
+                name: Name::parse(name).expect("valid name"),
                 player1: String::new(),
                 player2: String::new(),
             },
@@ -89,7 +90,7 @@ async fn full_tournament_and_match_flow_persists() {
             t_id,
             TournamentCommand::Create {
                 tournament_id: t_id,
-                name: "dup".into(),
+                name: Name::parse("dup").expect("valid name"),
                 pool_format: MatchFormat::BestOf1,
                 bracket_format: MatchFormat::BestOf3,
             },
@@ -141,7 +142,7 @@ async fn dispatch_courts_starts_free_courts() {
         t_id,
         TournamentCommand::Create {
             tournament_id: t_id,
-            name: "Dispatch".into(),
+            name: Name::parse("Dispatch").expect("valid name"),
             pool_format: MatchFormat::BestOf1,
             bracket_format: MatchFormat::BestOf3,
         },
@@ -214,7 +215,7 @@ async fn regenerate_bracket_reseeds_after_pool_scores() {
         t_id,
         TournamentCommand::Create {
             tournament_id: t_id,
-            name: "Reseed".into(),
+            name: Name::parse("Reseed").expect("valid name"),
             pool_format: MatchFormat::BestOf1,
             bracket_format: MatchFormat::BestOf1,
         },
@@ -245,7 +246,7 @@ async fn regenerate_bracket_reseeds_after_pool_scores() {
             t_id,
             TournamentCommand::RegisterTeam {
                 team_id: id,
-                name: name.into(),
+                name: Name::parse(name).expect("valid name"),
                 player1: String::new(),
                 player2: String::new(),
             },
@@ -289,7 +290,7 @@ async fn regenerate_bracket_reseeds_after_pool_scores() {
         .expect("start pools");
 
     // Draw the bracket EARLY — no scores yet, standings all zero.
-    app.generate_bracket(t_id, 1, None)
+    app.generate_bracket_from_current_standings(t_id, 1, None)
         .await
         .expect("early draw");
 
@@ -324,7 +325,7 @@ async fn regenerate_bracket_reseeds_after_pool_scores() {
     }
 
     // Re-generate — must re-seed from the real standings.
-    app.generate_bracket(t_id, 1, None)
+    app.generate_bracket_from_current_standings(t_id, 1, None)
         .await
         .expect("regenerate");
 
@@ -376,7 +377,7 @@ async fn regenerate_bracket_reseeds_even_if_garbage_final_started() {
         t_id,
         TournamentCommand::Create {
             tournament_id: t_id,
-            name: "ReseedStarted".into(),
+            name: Name::parse("ReseedStarted").expect("valid name"),
             pool_format: MatchFormat::BestOf1,
             bracket_format: MatchFormat::BestOf1,
         },
@@ -403,7 +404,7 @@ async fn regenerate_bracket_reseeds_even_if_garbage_final_started() {
             t_id,
             TournamentCommand::RegisterTeam {
                 team_id: id,
-                name: name.into(),
+                name: Name::parse(name).expect("valid name"),
                 player1: String::new(),
                 player2: String::new(),
             },
@@ -449,7 +450,7 @@ async fn regenerate_bracket_reseeds_even_if_garbage_final_started() {
 
     // Early draw on empty standings → returns the scheduled garbage final(s).
     let early = app
-        .generate_bracket(t_id, 1, None)
+        .generate_bracket_from_current_standings(t_id, 1, None)
         .await
         .expect("early draw");
     assert!(!early.is_empty(), "early draw schedules a final");
@@ -492,7 +493,7 @@ async fn regenerate_bracket_reseeds_even_if_garbage_final_started() {
     }
 
     // Re-generate must succeed (started-but-unscored garbage final dropped).
-    app.generate_bracket(t_id, 1, None)
+    app.generate_bracket_from_current_standings(t_id, 1, None)
         .await
         .expect("regenerate after started garbage final");
 
@@ -527,7 +528,7 @@ async fn regenerate_bracket_preserves_results_when_seeds_unchanged() {
         t_id,
         TournamentCommand::Create {
             tournament_id: t_id,
-            name: "Preserve".into(),
+            name: Name::parse("Preserve").expect("valid name"),
             pool_format: MatchFormat::BestOf1,
             bracket_format: MatchFormat::BestOf1,
         },
@@ -541,7 +542,7 @@ async fn regenerate_bracket_preserves_results_when_seeds_unchanged() {
             t_id,
             TournamentCommand::RegisterTeam {
                 team_id: id,
-                name: name.into(),
+                name: Name::parse(name).expect("valid name"),
                 player1: String::new(),
                 player2: String::new(),
             },
@@ -649,7 +650,7 @@ async fn per_pool_changes_the_qualified_count() {
         t_id,
         TournamentCommand::Create {
             tournament_id: t_id,
-            name: "PerPool".into(),
+            name: Name::parse("PerPool").expect("valid name"),
             pool_format: MatchFormat::BestOf1,
             bracket_format: MatchFormat::BestOf1,
         },
@@ -665,7 +666,7 @@ async fn per_pool_changes_the_qualified_count() {
             t_id,
             TournamentCommand::RegisterTeam {
                 team_id: *id,
-                name: format!("T{i}"),
+                name: Name::parse(format!("T{i}")).expect("valid name"),
                 player1: String::new(),
                 player2: String::new(),
             },
@@ -779,7 +780,7 @@ async fn recording_a_bracket_result_auto_advances() {
         t_id,
         TournamentCommand::Create {
             tournament_id: t_id,
-            name: "AutoAdvance".into(),
+            name: Name::parse("AutoAdvance").expect("valid name"),
             pool_format: MatchFormat::BestOf1,
             bracket_format: MatchFormat::BestOf1,
         },
@@ -795,7 +796,7 @@ async fn recording_a_bracket_result_auto_advances() {
             t_id,
             TournamentCommand::RegisterTeam {
                 team_id: *id,
-                name: format!("T{i}"),
+                name: Name::parse(format!("T{i}")).expect("valid name"),
                 player1: String::new(),
                 player2: String::new(),
             },
@@ -865,7 +866,9 @@ async fn recording_a_bracket_result_auto_advances() {
     }
 
     // 2 qualified/pool → main draw of 4 (two semis + a final).
-    app.generate_bracket(t_id, 2, None).await.expect("draw");
+    app.generate_bracket_from_current_standings(t_id, 2, None)
+        .await
+        .expect("draw");
 
     // Play every playable bracket match via the auto-advancing path, never
     // calling advance_bracket. If auto-advance works, the final gets scheduled
@@ -928,7 +931,7 @@ async fn reset_bracket_match_clears_result_for_replay() {
         t_id,
         TournamentCommand::Create {
             tournament_id: t_id,
-            name: "Reset".into(),
+            name: Name::parse("Reset").expect("valid name"),
             pool_format: MatchFormat::BestOf1,
             bracket_format: MatchFormat::BestOf1,
         },
@@ -942,7 +945,7 @@ async fn reset_bracket_match_clears_result_for_replay() {
             t_id,
             TournamentCommand::RegisterTeam {
                 team_id: *id,
-                name: format!("T{i}"),
+                name: Name::parse(format!("T{i}")).expect("valid name"),
                 player1: String::new(),
                 player2: String::new(),
             },
@@ -1062,7 +1065,7 @@ async fn bracket_view_carries_match_id_and_live_score() {
         t_id,
         TournamentCommand::Create {
             tournament_id: t_id,
-            name: "Inline".into(),
+            name: Name::parse("Inline").expect("valid name"),
             pool_format: MatchFormat::BestOf1,
             bracket_format: MatchFormat::BestOf1,
         },
@@ -1076,7 +1079,7 @@ async fn bracket_view_carries_match_id_and_live_score() {
             t_id,
             TournamentCommand::RegisterTeam {
                 team_id: *id,
-                name: format!("T{i}"),
+                name: Name::parse(format!("T{i}")).expect("valid name"),
                 player1: String::new(),
                 player2: String::new(),
             },
@@ -1158,7 +1161,7 @@ async fn reset_bracket_clears_the_whole_draw() {
         t_id,
         TournamentCommand::Create {
             tournament_id: t_id,
-            name: "ResetAll".into(),
+            name: Name::parse("ResetAll").expect("valid name"),
             pool_format: MatchFormat::BestOf1,
             bracket_format: MatchFormat::BestOf1,
         },
@@ -1172,7 +1175,7 @@ async fn reset_bracket_clears_the_whole_draw() {
             t_id,
             TournamentCommand::RegisterTeam {
                 team_id: *id,
-                name: format!("T{i}"),
+                name: Name::parse(format!("T{i}")).expect("valid name"),
                 player1: String::new(),
                 player2: String::new(),
             },
@@ -1238,7 +1241,7 @@ async fn per_round_format_makes_the_final_best_of_3() {
         t_id,
         TournamentCommand::Create {
             tournament_id: t_id,
-            name: "RoundFmt".into(),
+            name: Name::parse("RoundFmt").expect("valid name"),
             pool_format: MatchFormat::BestOf1,
             bracket_format: MatchFormat::BestOf1, // default 1 set
         },
@@ -1252,7 +1255,7 @@ async fn per_round_format_makes_the_final_best_of_3() {
             t_id,
             TournamentCommand::RegisterTeam {
                 team_id: *id,
-                name: format!("T{i}"),
+                name: Name::parse(format!("T{i}")).expect("valid name"),
                 player1: String::new(),
                 player2: String::new(),
             },
@@ -1340,7 +1343,7 @@ async fn forfeit_team_concedes_pending_matches_and_badges_the_team() {
         t_id,
         TournamentCommand::Create {
             tournament_id: t_id,
-            name: "Forfeit Open".into(),
+            name: Name::parse("Forfeit Open").expect("valid name"),
             pool_format: MatchFormat::BestOf1,
             bracket_format: MatchFormat::BestOf3,
         },
@@ -1353,7 +1356,7 @@ async fn forfeit_team_concedes_pending_matches_and_badges_the_team() {
             t_id,
             TournamentCommand::RegisterTeam {
                 team_id: id,
-                name: name.into(),
+                name: Name::parse(name).expect("valid name"),
                 player1: String::new(),
                 player2: String::new(),
             },
@@ -1441,7 +1444,7 @@ async fn a_team_cannot_be_started_on_two_courts_at_once() {
         t_id,
         TournamentCommand::Create {
             tournament_id: t_id,
-            name: "Clash Open".into(),
+            name: Name::parse("Clash Open").expect("valid name"),
             pool_format: MatchFormat::BestOf1,
             bracket_format: MatchFormat::BestOf3,
         },
@@ -1454,7 +1457,7 @@ async fn a_team_cannot_be_started_on_two_courts_at_once() {
             t_id,
             TournamentCommand::RegisterTeam {
                 team_id: id,
-                name: name.into(),
+                name: Name::parse(name).expect("valid name"),
                 player1: String::new(),
                 player2: String::new(),
             },
@@ -1532,7 +1535,7 @@ async fn partial_score_is_recorded_and_flagged_irregular() {
         t_id,
         TournamentCommand::Create {
             tournament_id: t_id,
-            name: "Partial Open".into(),
+            name: Name::parse("Partial Open").expect("valid name"),
             pool_format: MatchFormat::BestOf1,
             bracket_format: MatchFormat::BestOf3,
         },
@@ -1545,7 +1548,7 @@ async fn partial_score_is_recorded_and_flagged_irregular() {
             t_id,
             TournamentCommand::RegisterTeam {
                 team_id: id,
-                name: name.into(),
+                name: Name::parse(name).expect("valid name"),
                 player1: String::new(),
                 player2: String::new(),
             },
@@ -1657,7 +1660,7 @@ async fn regenerating_pools_keeps_the_forecast_and_board_alive() {
         t_id,
         TournamentCommand::Create {
             tournament_id: t_id,
-            name: "Reseed Forecast".into(),
+            name: Name::parse("Reseed Forecast").expect("valid name"),
             pool_format: MatchFormat::BestOf1,
             bracket_format: MatchFormat::BestOf3,
         },
@@ -1670,7 +1673,7 @@ async fn regenerating_pools_keeps_the_forecast_and_board_alive() {
             t_id,
             TournamentCommand::RegisterTeam {
                 team_id: id,
-                name: name.into(),
+                name: Name::parse(name).expect("valid name"),
                 player1: String::new(),
                 player2: String::new(),
             },
@@ -1789,7 +1792,7 @@ async fn forecast_eta_skips_finished_matches() {
         t_id,
         TournamentCommand::Create {
             tournament_id: t_id,
-            name: "ETA Open".into(),
+            name: Name::parse("ETA Open").expect("valid name"),
             pool_format: MatchFormat::BestOf1,
             bracket_format: MatchFormat::BestOf3,
         },
@@ -1803,7 +1806,7 @@ async fn forecast_eta_skips_finished_matches() {
             t_id,
             TournamentCommand::RegisterTeam {
                 team_id: id,
-                name: name.into(),
+                name: Name::parse(name).expect("valid name"),
                 player1: String::new(),
                 player2: String::new(),
             },
@@ -1917,12 +1920,21 @@ struct TwoPools {
 }
 
 async fn two_pools_played(app: &App, format: MatchFormat) -> TwoPools {
+    two_pools_with_results(app, format, POOL_MATCHES).await
+}
+
+/// Six pool matches over two pools of three.
+const POOL_MATCHES: usize = 6;
+
+/// Two pools of three, of which only the first `results` matches are played.
+async fn two_pools_with_results(app: &App, format: MatchFormat, results: usize) -> TwoPools {
+    let mut left_to_play = results;
     let t_id = TournamentId::new();
     app.tournament(
         t_id,
         TournamentCommand::Create {
             tournament_id: t_id,
-            name: "TwoPools".into(),
+            name: Name::parse("TwoPools").expect("valid name"),
             pool_format: MatchFormat::BestOf1,
             bracket_format: format,
         },
@@ -1936,7 +1948,7 @@ async fn two_pools_played(app: &App, format: MatchFormat) -> TwoPools {
             t_id,
             TournamentCommand::RegisterTeam {
                 team_id: *id,
-                name: format!("T{i}"),
+                name: Name::parse(format!("T{i}")).expect("valid name"),
                 player1: String::new(),
                 player2: String::new(),
             },
@@ -1992,6 +2004,10 @@ async fn two_pools_played(app: &App, format: MatchFormat) -> TwoPools {
             )
             .await
             .expect("schedule");
+            if left_to_play == 0 {
+                continue;
+            }
+            left_to_play -= 1;
             app.match_cmd(m, MatchCommand::Start { court_id: court })
                 .await
                 .expect("start");
@@ -2250,4 +2266,53 @@ async fn standings_only_count_the_matches_of_their_own_tournament() {
         .map(|row| row.played)
         .sum();
     assert_eq!(played, 12, "six matches, two teams each");
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn drawing_with_unplayed_pool_matches_asks_for_confirmation() {
+    let app = App::connect(&database_url()).await;
+    app.run_migrations().await.expect("migrations");
+    let fx = two_pools_with_results(&app, MatchFormat::BestOf1, POOL_MATCHES - 1).await;
+
+    let refused = app.generate_bracket(fx.t_id, 2, None).await;
+
+    assert!(
+        matches!(refused, Err(AppError::NeedsConfirmation(ref m)) if m.starts_with("1 match(s)")),
+        "{refused:?}"
+    );
+    let board = app.board(fx.t_id).await.expect("board");
+    assert!(
+        board.matches.iter().all(|m| m.pool.is_some()),
+        "nothing drawn"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn confirmed_draw_uses_the_provisional_standings() {
+    let app = App::connect(&database_url()).await;
+    app.run_migrations().await.expect("migrations");
+    let fx = two_pools_with_results(&app, MatchFormat::BestOf1, POOL_MATCHES - 1).await;
+
+    let drawn = app
+        .generate_bracket_from_current_standings(fx.t_id, 2, None)
+        .await;
+
+    assert!(drawn.is_ok(), "{drawn:?}");
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn repechage_total_outside_the_teams_still_playing_is_refused() {
+    let app = App::connect(&database_url()).await;
+    app.run_migrations().await.expect("migrations");
+    let fx = two_pools_played(&app, MatchFormat::BestOf1).await;
+
+    let refused = app.generate_bracket(fx.t_id, 2, Some(7)).await;
+
+    assert!(
+        matches!(refused, Err(AppError::Command(ref m)) if m == "total de qualifiés entre 4 et 6"),
+        "{refused:?}"
+    );
 }

@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
 use axum::{
+    Json,
     extract::{Path, State},
     http::StatusCode,
     response::{IntoResponse, Response},
-    Json,
 };
 use uuid::Uuid;
 
@@ -36,9 +36,18 @@ pub(crate) async fn generate_bracket(
     Path(id): Path<Uuid>,
     Json(body): Json<GenerateBracket>,
 ) -> Result<Response, ApiError> {
-    let created = app
-        .generate_bracket(TournamentId(id), body.per_pool, body.total_qualified)
-        .await?;
+    let tournament_id = TournamentId(id);
+    let created = if body.force {
+        app.generate_bracket_from_current_standings(
+            tournament_id,
+            body.per_pool,
+            body.total_qualified,
+        )
+        .await?
+    } else {
+        app.generate_bracket(tournament_id, body.per_pool, body.total_qualified)
+            .await?
+    };
     Ok((StatusCode::CREATED, Json(CreatedResponse { created })).into_response())
 }
 
