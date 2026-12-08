@@ -103,21 +103,3 @@ findMatch : List MatchV -> String -> Maybe MatchV
 findMatch matches id =
     List.filter (\m -> m.id == id) matches |> List.head
 
-
-httpErr : Http.Error -> String
-httpErr e =
-    case e of
-        Http.BadStatus code ->
-            "Erreur serveur (" ++ String.fromInt code ++ ")"
-
-        Http.BadBody b ->
-            "Réponse invalide : " ++ b
-
-        Http.NetworkError ->
-            "Erreur réseau (backend démarré ?)"
-
-        Http.Timeout ->
-            "Délai dépassé"
-
-        Http.BadUrl u ->
-            "URL invalide : " ++ u

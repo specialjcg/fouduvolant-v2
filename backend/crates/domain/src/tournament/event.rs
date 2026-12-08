@@ -112,33 +112,33 @@ impl DomainEvent for TournamentEvent {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum TournamentError {
     /// `Create` on a tournament that already exists.
-    #[error("tournament already created")]
+    #[error("tournoi déjà créé")]
     AlreadyCreated,
     /// A setup command issued outside the `Draft` phase.
-    #[error("tournament is not in draft (current phase forbids setup changes)")]
+    #[error("le tournoi n'est plus en préparation : la configuration ne peut plus changer")]
     NotInDraft,
     /// A team id was registered twice.
-    #[error("team already registered")]
+    #[error("équipe déjà inscrite")]
     DuplicateTeam,
     /// A referenced team is not registered.
-    #[error("unknown team")]
+    #[error("équipe inconnue")]
     UnknownTeam,
     /// A forfeit was requested during draft (remove the team instead).
-    #[error("cannot forfeit a team during draft (remove it instead)")]
+    #[error("forfait impossible en préparation : supprimer l'équipe")]
     CannotForfeitInDraft,
     /// Pool composition is invalid.
-    #[error("invalid pools: {0}")]
+    #[error("poules invalides : {0}")]
     InvalidPools(&'static str),
     /// Court list is invalid.
-    #[error("invalid courts: {0}")]
+    #[error("terrains invalides : {0}")]
     InvalidCourts(&'static str),
     /// Pool→court assignment is invalid.
-    #[error("cannot assign pool to court: {0}")]
+    #[error("affectation de la poule au terrain impossible : {0}")]
     CannotAssign(&'static str),
     /// Cannot start the pool phase yet.
-    #[error("cannot start pool phase: {0}")]
+    #[error("lancement des poules impossible : {0}")]
     CannotStartPoolPhase(&'static str),
     /// Cannot start the bracket phase from the current phase.
-    #[error("cannot start bracket phase: pool phase must be in progress")]
+    #[error("lancement de la phase finale impossible : la phase de poules doit être en cours")]
     CannotStartBracketPhase,
 }

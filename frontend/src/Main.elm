@@ -8,6 +8,7 @@ every mutation, so it reflects the event-sourced backend.
 -}
 
 import Api exposing (..)
+import ApiError exposing (ApiError(..))
 import Browser
 import Dict exposing (Dict)
 import Helpers exposing (..)
@@ -85,7 +86,7 @@ update msg model =
             ( { model | tournaments = ts, err = Nothing }, Cmd.none )
 
         GotTournaments (Err e) ->
-            ( { model | err = Just (httpErr e) }, Cmd.none )
+            ( { model | err = Just (ApiError.toMessage e) }, Cmd.none )
 
         SetNewName s ->
             ( { model | newName = s }, Cmd.none )
@@ -101,7 +102,7 @@ update msg model =
             ( { model | newName = "" }, Cmd.batch [ loadTournaments model.api, openCmds model.api id ] )
 
         Created (Err e) ->
-            ( { model | err = Just (httpErr e) }, Cmd.none )
+            ( { model | err = Just (ApiError.toMessage e) }, Cmd.none )
 
         OpenT id ->
             ( model, openCmds model.api id )
@@ -116,16 +117,16 @@ update msg model =
             ( { model | sel = Nothing }, loadTournaments model.api )
 
         GotView (Ok v) ->
-            ( { model | sel = Just (mergeView model.wantStep model.sel v), err = Nothing }, Cmd.none )
+            ( { model | sel = Just (mergeView model.wantStep model.sel v) }, Cmd.none )
 
         GotView (Err e) ->
-            ( { model | err = Just (httpErr e) }, Cmd.none )
+            ( { model | err = Just (ApiError.toMessage e) }, Cmd.none )
 
         GotBoard (Ok b) ->
             ( { model | sel = Maybe.map (\s -> { s | board = b }) model.sel }, Cmd.none )
 
         GotBoard (Err e) ->
-            ( { model | err = Just (httpErr e) }, Cmd.none )
+            ( { model | err = Just (ApiError.toMessage e) }, Cmd.none )
 
         GotStandings (Ok st) ->
             ( { model | sel = Maybe.map (\s -> { s | standings = st }) model.sel }, Cmd.none )
@@ -175,14 +176,14 @@ update msg model =
             withSel model (\s -> ( model, resetForRegen model.api s.id ))
 
         FinalsFormatSaved (Err e) ->
-            ( { model | err = Just (httpErr e) }, Cmd.none )
+            ( { model | err = Just (ApiError.toMessage e) }, Cmd.none )
 
         BracketResetForRegen (Ok _) ->
             withSel model
                 (\s -> ( model, genBracket model.api s.id (Maybe.withDefault 2 (String.toInt s.perPool)) (String.toInt s.totalQualified) ))
 
         BracketResetForRegen (Err e) ->
-            ( { model | err = Just (httpErr e) }, Cmd.none )
+            ( { model | err = Just (ApiError.toMessage e) }, Cmd.none )
 
         SetNewTeam s ->
             ( mapSel (\s_ -> { s_ | newTeam = s }) model, Cmd.none )
@@ -461,7 +462,7 @@ update msg model =
             ( model, refresh model )
 
         Dispatched (Err e) ->
-            ( { model | err = Just (httpErr e) }, Cmd.none )
+            ( { model | err = Just (ApiError.toMessage e) }, Cmd.none )
 
         StartMatch matchId courtId ->
             ( model, startMatch model.api matchId courtId )
@@ -588,8 +589,8 @@ update msg model =
             , Cmd.none
             )
 
-        ScoreSent _ (Err (ScoreFailed e)) ->
-            ( { model | err = Just (httpErr e) }, refresh model )
+        ScoreSent _ (Err e) ->
+            ( { model | err = Just (ApiError.toMessage e) }, refresh model )
 
         ConfirmScore ->
             withSel model
@@ -608,10 +609,10 @@ update msg model =
             ( mapSel restoreHeldScore model, Cmd.none )
 
         Mutated (Ok _) ->
-            ( model, refresh model )
+            ( { model | err = Nothing }, refresh model )
 
         Mutated (Err e) ->
-            ( { model | err = Just (httpErr e) }, refresh model )
+            ( { model | err = Just (ApiError.toMessage e) }, refresh model )
 
         Tick t ->
             ( { model | now = t }, refreshBoard model )

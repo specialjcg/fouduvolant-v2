@@ -462,16 +462,16 @@ pub enum AppError {
     #[error(transparent)]
     Db(#[from] sqlx::Error),
     /// An event payload could not be deserialized.
-    #[error("deserialize event: {0}")]
+    #[error("événement illisible : {0}")]
     Json(#[from] serde_json::Error),
     /// An aggregate id in the store was not a valid UUID.
-    #[error("invalid aggregate id: {0}")]
+    #[error("identifiant invalide : {0}")]
     BadId(uuid::Error),
     /// A referenced entity does not exist.
-    #[error("{0} not found")]
+    #[error("{0} introuvable")]
     NotFound(&'static str),
     /// Issuing a command failed.
-    #[error("command failed: {0}")]
+    #[error("{0}")]
     Command(String),
     /// The command is legal but destructive or unusual: the caller must
     /// confirm it explicitly before it is carried out.

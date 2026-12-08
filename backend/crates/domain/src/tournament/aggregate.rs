@@ -175,13 +175,13 @@ impl Aggregate for Tournament {
             C::ConfigureCourts { courts } => {
                 self.require_draft()?;
                 if courts.is_empty() {
-                    return Err(E::InvalidCourts("at least one court is required"));
+                    return Err(E::InvalidCourts("au moins un terrain est requis"));
                 }
                 let mut seen = courts.clone();
                 seen.sort();
                 seen.dedup();
                 if seen.len() != courts.len() {
-                    return Err(E::InvalidCourts("duplicate court"));
+                    return Err(E::InvalidCourts("terrain en double"));
                 }
                 sink.write(TournamentEvent::CourtsConfigured { courts }, self)
                     .await;
@@ -189,13 +189,13 @@ impl Aggregate for Tournament {
 
             C::AssignPoolCourt { pool_id, court_id } => {
                 if self.phase != Phase::Draft && self.phase != Phase::PoolPhase {
-                    return Err(E::CannotAssign("only during draft or pool phase"));
+                    return Err(E::CannotAssign("seulement en préparation ou en phase de poules"));
                 }
                 if !self.pools.iter().any(|p| p.id == pool_id) {
-                    return Err(E::CannotAssign("unknown pool"));
+                    return Err(E::CannotAssign("poule inconnue"));
                 }
                 if !self.courts.contains(&court_id) {
-                    return Err(E::CannotAssign("unknown court"));
+                    return Err(E::CannotAssign("terrain inconnu"));
                 }
                 sink.write(
                     TournamentEvent::PoolCourtAssigned { pool_id, court_id },
@@ -207,10 +207,10 @@ impl Aggregate for Tournament {
             C::StartPoolPhase => {
                 self.require_draft()?;
                 if self.pools.is_empty() {
-                    return Err(E::CannotStartPoolPhase("no pools generated"));
+                    return Err(E::CannotStartPoolPhase("aucune poule"));
                 }
                 if self.courts.is_empty() {
-                    return Err(E::CannotStartPoolPhase("no courts configured"));
+                    return Err(E::CannotStartPoolPhase("aucun terrain"));
                 }
                 sink.write(TournamentEvent::PoolPhaseStarted, self).await;
             }
@@ -309,19 +309,19 @@ impl Tournament {
     fn validate_pools(&self, pools: &[Pool]) -> Result<(), TournamentError> {
         use TournamentError::InvalidPools;
         if pools.is_empty() {
-            return Err(InvalidPools("at least one pool is required"));
+            return Err(InvalidPools("au moins une poule est requise"));
         }
         let mut seen: Vec<TeamId> = Vec::new();
         for pool in pools {
             if pool.teams.is_empty() {
-                return Err(InvalidPools("a pool has no teams"));
+                return Err(InvalidPools("une poule est vide"));
             }
             for team in &pool.teams {
                 if !self.teams.contains(team) {
-                    return Err(InvalidPools("pool references an unregistered team"));
+                    return Err(InvalidPools("une poule contient une équipe non inscrite"));
                 }
                 if seen.contains(team) {
-                    return Err(InvalidPools("a team appears in more than one pool"));
+                    return Err(InvalidPools("une équipe est dans plusieurs poules"));
                 }
                 seen.push(*team);
             }

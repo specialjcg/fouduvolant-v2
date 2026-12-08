@@ -1,7 +1,7 @@
 module Types exposing (..)
 
+import ApiError exposing (ApiError)
 import Dict exposing (Dict)
-import Http
 import Time
 
 
@@ -75,12 +75,6 @@ type alias PendingScore =
     { submission : ScoreSubmission
     , reason : String
     }
-
-
-{-| Why a score submission did not go through. -}
-type ScoreFailure
-    = NeedsConfirmation String
-    | ScoreFailed Http.Error
 
 
 {-| In-progress edit of a team's name/players (inline form in the team list). -}
@@ -200,19 +194,19 @@ type alias MatchV =
 
 
 type Msg
-    = GotTournaments (Result Http.Error (List Summary))
+    = GotTournaments (Result ApiError (List Summary))
     | SetNewName String
     | CreateTournament
-    | Created (Result Http.Error String)
+    | Created (Result ApiError String)
     | OpenT String
     | DeleteTournament String
-    | Deleted (Result Http.Error ())
+    | Deleted (Result ApiError ())
     | CloseT
-    | GotView (Result Http.Error TView)
-    | GotBoard (Result Http.Error Board)
-    | GotStandings (Result Http.Error (List PoolStandings))
-    | GotSchedule (Result Http.Error (List ForecastCourt))
-    | GotBracket (Result Http.Error (List BracketNode))
+    | GotView (Result ApiError TView)
+    | GotBoard (Result ApiError Board)
+    | GotStandings (Result ApiError (List PoolStandings))
+    | GotSchedule (Result ApiError (List ForecastCourt))
+    | GotBracket (Result ApiError (List BracketNode))
     | SetPerPool String
     | SetTotalQualified String
     | GenBracket
@@ -220,8 +214,8 @@ type Msg
     | ResetBracket
     | SetFinalsFormat String
     | SetRoundFormat Int String
-    | FinalsFormatSaved (Result Http.Error ())
-    | BracketResetForRegen (Result Http.Error ())
+    | FinalsFormatSaved (Result ApiError ())
+    | BracketResetForRegen (Result ApiError ())
     | SetNewTeamName String
     | SetNewTeam String
     | SetNewTeam2 String
@@ -257,7 +251,7 @@ type Msg
     | SetTeamB String
     | ScheduleMatch
     | Dispatch
-    | Dispatched (Result Http.Error (List String))
+    | Dispatched (Result ApiError (List String))
     | StartMatch String String
     | SetScore String Int String
     | SubmitScore String
@@ -275,10 +269,10 @@ type Msg
     | SetTeamEdit TeamEditDraft
     | CancelTeamEdit
     | SaveTeamEdit
-    | ScoreSent ScoreSubmission (Result ScoreFailure ())
+    | ScoreSent ScoreSubmission (Result ApiError ())
     | ConfirmScore
     | CancelScore
-    | Mutated (Result Http.Error ())
+    | Mutated (Result ApiError ())
     | Tick Time.Posix
     | GotZone Time.Zone
     | ToggleShowPast

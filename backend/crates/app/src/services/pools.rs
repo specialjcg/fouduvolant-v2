@@ -27,12 +27,12 @@ impl App {
         let view = self
             .tournament_view(tournament_id)
             .await?
-            .ok_or(AppError::NotFound("tournament"))?;
+            .ok_or(AppError::NotFound("tournoi"))?;
         let pool = view
             .pools
             .iter()
             .find(|p| p.id == pool_id)
-            .ok_or(AppError::NotFound("pool"))?;
+            .ok_or(AppError::NotFound("poule"))?;
         let format = view.pool_format;
 
         let unordered = |a: TeamId, b: TeamId| if a <= b { (a, b) } else { (b, a) };

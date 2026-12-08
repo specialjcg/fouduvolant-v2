@@ -57,10 +57,10 @@ pub struct SetScore {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum ScoreError {
     /// A score exceeds the hard cap of 30.
-    #[error("score {0} exceeds the maximum of 30")]
+    #[error("score {0} supérieur au maximum de 30")]
     AboveCap(u8),
     /// The set is not finished (no side reached a winning score).
-    #[error("set is not finished: {a}-{b}")]
+    #[error("set non terminé : {a}-{b}")]
     Unfinished {
         /// Points for side A.
         a: u8,
@@ -68,7 +68,7 @@ pub enum ScoreError {
         b: u8,
     },
     /// Winner did not have the required 2-point margin.
-    #[error("invalid margin for {a}-{b}: must win by 2 (unless capped at 30-29)")]
+    #[error("écart invalide pour {a}-{b} : 2 points d'écart requis (sauf 30-29)")]
     BadMargin {
         /// Points for side A.
         a: u8,

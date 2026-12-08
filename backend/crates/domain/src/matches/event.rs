@@ -88,28 +88,28 @@ impl DomainEvent for MatchEvent {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum MatchError {
     /// `Schedule` on a match that already exists.
-    #[error("match already scheduled")]
+    #[error("match déjà programmé")]
     AlreadyScheduled,
     /// Any command other than `Schedule` before the match exists.
-    #[error("match has not been scheduled yet")]
+    #[error("match pas encore programmé")]
     NotScheduled,
     /// Scoring before the match was started (placed on a court).
-    #[error("match has not been started yet")]
+    #[error("match pas encore commencé")]
     NotStarted,
     /// `Start` on a match that is already in progress.
-    #[error("match is already in progress")]
+    #[error("match déjà en cours")]
     AlreadyStarted,
     /// Any command after completion.
-    #[error("match is already completed")]
+    #[error("match déjà terminé")]
     AlreadyCompleted,
     /// `Schedule` with identical teams.
-    #[error("a team cannot play against itself")]
+    #[error("une équipe ne peut pas jouer contre elle-même")]
     SameTeam,
     /// `Concede` naming a team that is not in this match.
-    #[error("the conceding winner is not a team of this match")]
+    #[error("le vainqueur désigné ne joue pas ce match")]
     UnknownWinner,
     /// A forced score with equal points has no winner.
-    #[error("a forced score needs a winner: {a}-{b} is a tie")]
+    #[error("un score forcé doit désigner un vainqueur : {a}-{b} est une égalité")]
     TiedScore {
         /// Points for side A.
         a: u8,

@@ -9,40 +9,54 @@ use axum::{
 use app::{AggregateError, AppError};
 
 /// An HTTP error with a status and a user-facing message.
+#[derive(Debug)]
 pub(crate) struct ApiError {
     status: StatusCode,
     message: String,
+    needs_confirmation: bool,
 }
 
 impl ApiError {
-    pub(crate) fn not_found(what: &str) -> Self {
+    fn new(status: StatusCode, message: String) -> Self {
         Self {
-            status: StatusCode::NOT_FOUND,
-            message: format!("{what} not found"),
+            status,
+            message,
+            needs_confirmation: false,
+        }
+    }
+
+    pub(crate) fn not_found(what: &str) -> Self {
+        Self::new(StatusCode::NOT_FOUND, format!("{what} introuvable"))
+    }
+
+    /// JSON body: the message, plus `confirm: true` when re-sending the request
+    /// with its confirmation flag would carry it out.
+    fn body(&self) -> serde_json::Value {
+        if self.needs_confirmation {
+            serde_json::json!({ "error": self.message, "confirm": true })
+        } else {
+            serde_json::json!({ "error": self.message })
         }
     }
 }
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        (
-            self.status,
-            Json(serde_json::json!({ "error": self.message })),
-        )
-            .into_response()
+        (self.status, Json(self.body())).into_response()
     }
 }
 
 impl<E: std::error::Error> From<AggregateError<E>> for ApiError {
     fn from(e: AggregateError<E>) -> Self {
-        let status = match &e {
-            AggregateError::UserError(_) => StatusCode::UNPROCESSABLE_ENTITY,
-            AggregateError::AggregateConflict => StatusCode::CONFLICT,
-            _ => StatusCode::INTERNAL_SERVER_ERROR,
-        };
-        Self {
-            status,
-            message: e.to_string(),
+        match &e {
+            AggregateError::UserError(_) => {
+                Self::new(StatusCode::UNPROCESSABLE_ENTITY, e.to_string())
+            }
+            AggregateError::AggregateConflict => Self::new(
+                StatusCode::CONFLICT,
+                "modification simultanée : réessayer".into(),
+            ),
+            _ => Self::new(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
         }
     }
 }
@@ -55,9 +69,49 @@ impl From<AppError> for ApiError {
             AppError::NeedsConfirmation(_) => StatusCode::CONFLICT,
             _ => StatusCode::INTERNAL_SERVER_ERROR,
         };
+        let needs_confirmation = matches!(e, AppError::NeedsConfirmation(_));
         Self {
             status,
             message: e.to_string(),
+            needs_confirmation,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn confirmation_request_is_flagged_in_the_body() {
+        let error = ApiError::from(AppError::NeedsConfirmation("sûr ?".into()));
+
+        assert_eq!(error.status, StatusCode::CONFLICT);
+        assert_eq!(
+            error.body(),
+            serde_json::json!({ "error": "sûr ?", "confirm": true })
+        );
+    }
+
+    #[test]
+    fn concurrent_write_conflict_is_not_a_confirmation_request() {
+        let error = ApiError::from(AggregateError::<std::fmt::Error>::AggregateConflict);
+
+        assert_eq!(error.status, StatusCode::CONFLICT);
+        assert_eq!(
+            error.body(),
+            serde_json::json!({ "error": "modification simultanée : réessayer" })
+        );
+    }
+
+    #[test]
+    fn refused_command_shows_the_domain_message_alone() {
+        let error = ApiError::from(AppError::Command("terrain déjà occupé".into()));
+
+        assert_eq!(error.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            error.body(),
+            serde_json::json!({ "error": "terrain déjà occupé" })
+        );
     }
 }

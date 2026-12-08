@@ -47,10 +47,10 @@ impl DomainEvent for BracketEvent {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum BracketError {
     /// The draw was already made.
-    #[error("bracket already drawn")]
+    #[error("tableau déjà tiré")]
     AlreadyDrawn,
     /// Fewer than two qualified teams.
-    #[error("need at least two qualified teams to draw a bracket")]
+    #[error("il faut au moins deux équipes qualifiées pour tirer le tableau")]
     TooFew,
 }
 

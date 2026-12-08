@@ -46,7 +46,7 @@ pub(crate) async fn get_tournament(
 ) -> Result<Response, ApiError> {
     match app.tournament_view(TournamentId(id)).await? {
         Some(view) => Ok(Json(view).into_response()),
-        None => Err(ApiError::not_found("tournament")),
+        None => Err(ApiError::not_found("tournoi")),
     }
 }
 
