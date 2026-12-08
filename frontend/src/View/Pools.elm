@@ -25,7 +25,7 @@ viewPools s =
         , h3 [] [ text "Répartition" ]
         , div [ class "row" ]
             [ button [ onClick ProposeIdealPools, disabled (List.length s.view.teams < 2) ]
-                [ text ("Proposer l'idéal (" ++ String.fromInt (suggestPools (List.length s.view.teams)) ++ " poules)") ]
+                [ text ("Proposer l'idéal (" ++ plural (suggestPools (List.length s.view.teams)) "poule" "poules" ++ ")") ]
             , span [ class "muted" ] [ text "ou" ]
             , text "Nombre de poules :"
             , input [ type_ "number", class "score", value s.numPools, onInput SetNumPools ] []
@@ -174,7 +174,7 @@ poolRow editable names courts matches assigned ranked p =
             [ span [ Html.Attributes.style "font-weight" "600" ]
                 [ text p.name
                 , span [ class "muted", Html.Attributes.style "font-weight" "400", Html.Attributes.style "margin-left" ".4rem" ]
-                    [ text ("(" ++ String.fromInt (List.length p.teams) ++ " équipes)") ]
+                    [ text ("(" ++ plural (List.length p.teams) "équipe" "équipes" ++ ")") ]
                 ]
             , courtSelect courts assigned p.id
             ]

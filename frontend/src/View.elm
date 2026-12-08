@@ -106,8 +106,8 @@ viewTournament showPast now zone s =
         [ div [ class "panel" ]
             [ h2 [] [ text s.view.name, text " ", span [ class "pill" ] [ text s.view.phase ] ]
             , p [ class "muted" ]
-                [ text (String.fromInt (List.length s.view.teams) ++ " équipes · ")
-                , text (String.fromInt (List.length s.view.courts) ++ " terrains")
+                [ text (plural (List.length s.view.teams) "équipe" "équipes" ++ " · ")
+                , text (plural (List.length s.view.courts) "terrain" "terrains")
                 ]
             ]
         , stepper s.step

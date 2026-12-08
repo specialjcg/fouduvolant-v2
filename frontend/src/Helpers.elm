@@ -43,6 +43,57 @@ suggestPools teams =
     Basics.max 1 ((teams + 5) // 6)
 
 
+{-| Most pools for a team count: every pool needs at least two teams. -}
+maxPools : Int -> Int
+maxPools teams =
+    Basics.max 1 (teams // 2)
+
+
+{-| Parse the typed pool count and check it suits the team count. -}
+poolCount : Int -> String -> Result String Int
+poolCount teams raw =
+    case String.toInt (String.trim raw) of
+        Nothing ->
+            Err "nombre de poules invalide"
+
+        Just n ->
+            if n < 1 then
+                Err "au moins 1 poule"
+
+            else if n > maxPools teams then
+                Err (plural (maxPools teams) "poule" "poules" ++ " max pour " ++ plural teams "équipe" "équipes")
+
+            else
+                Ok n
+
+
+{-| Pool letter by index, spreadsheet style: A … Z, AA, AB … ZZ, AAA … -}
+poolLabel : Int -> String
+poolLabel index =
+    let
+        letter =
+            String.fromChar (Char.fromCode (Char.toCode 'A' + modBy 26 index))
+    in
+    if index < 26 then
+        letter
+
+    else
+        poolLabel (index // 26 - 1) ++ letter
+
+
+{-| A count with its noun; French takes the singular for 0 and 1. -}
+plural : Int -> String -> String -> String
+plural count singular pluralForm =
+    String.fromInt count
+        ++ " "
+        ++ (if count <= 1 then
+                singular
+
+            else
+                pluralForm
+           )
+
+
 {-| Distribute teams round-robin into `n` balanced pools (sizes differ by ≤1). -}
 buildPools : Int -> List Team -> List ( String, List String )
 buildPools n teams =
@@ -59,7 +110,7 @@ buildPools n teams =
                             |> List.filter (\( i, _ ) -> modBy n i == k)
                             |> List.map (\( _, t ) -> t.id)
                 in
-                ( "Poule " ++ String.fromChar (Char.fromCode (65 + k)), members )
+                ( "Poule " ++ poolLabel k, members )
             )
 
 

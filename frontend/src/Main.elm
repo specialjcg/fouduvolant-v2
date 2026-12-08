@@ -318,15 +318,12 @@ update msg model =
         AutoPools ->
             withSel model
                 (\s ->
-                    let
-                        n =
-                            max 1 (Maybe.withDefault 2 (String.toInt s.numPools))
-                    in
-                    if List.length s.view.teams < n then
-                        ( model, Cmd.none )
+                    case poolCount (List.length s.view.teams) s.numPools of
+                        Ok n ->
+                            ( model, postPools model.api s.id (buildPools n s.view.teams) )
 
-                    else
-                        ( model, postPools model.api s.id (buildPools n s.view.teams) )
+                        Err reason ->
+                            ( { model | err = Just reason }, Cmd.none )
                 )
 
         PrintPools ->
@@ -349,17 +346,14 @@ update msg model =
         ShufflePoolsSeeded t ->
             withSel model
                 (\s ->
-                    let
-                        n =
-                            max 1 (Maybe.withDefault 2 (String.toInt s.numPools))
-                    in
-                    if List.length s.view.teams < max 2 n then
-                        ( model, Cmd.none )
+                    case poolCount (List.length s.view.teams) s.numPools of
+                        Ok n ->
+                            ( model
+                            , postPools model.api s.id (buildPools n (shuffle (Time.posixToMillis t) s.view.teams))
+                            )
 
-                    else
-                        ( model
-                        , postPools model.api s.id (buildPools n (shuffle (Time.posixToMillis t) s.view.teams))
-                        )
+                        Err reason ->
+                            ( { model | err = Just reason }, Cmd.none )
                 )
 
         ProposeIdealPools ->
