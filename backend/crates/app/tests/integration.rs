@@ -16,8 +16,7 @@ use domain::tournament::{Pool, TournamentCommand};
 use app::App;
 
 fn database_url() -> String {
-    std::env::var("DATABASE_URL")
-        .expect("set DATABASE_URL to a running PostgreSQL instance")
+    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a running PostgreSQL instance")
 }
 
 #[tokio::test]
@@ -260,8 +259,16 @@ async fn regenerate_bracket_reseeds_after_pool_scores() {
         t_id,
         TournamentCommand::GeneratePools {
             pools: vec![
-                Pool { id: pool1, name: "P1".into(), teams: vec![p1_la, p1_lb, p1_win] },
-                Pool { id: pool2, name: "P2".into(), teams: vec![p2_la, p2_lb, p2_win] },
+                Pool {
+                    id: pool1,
+                    name: "P1".into(),
+                    teams: vec![p1_la, p1_lb, p1_win],
+                },
+                Pool {
+                    id: pool2,
+                    name: "P2".into(),
+                    teams: vec![p2_la, p2_lb, p2_win],
+                },
             ],
         },
     )
@@ -269,15 +276,22 @@ async fn regenerate_bracket_reseeds_after_pool_scores() {
     .expect("pools");
 
     let court = CourtId::new();
-    app.tournament(t_id, TournamentCommand::ConfigureCourts { courts: vec![court] })
-        .await
-        .expect("courts");
+    app.tournament(
+        t_id,
+        TournamentCommand::ConfigureCourts {
+            courts: vec![court],
+        },
+    )
+    .await
+    .expect("courts");
     app.tournament(t_id, TournamentCommand::StartPoolPhase)
         .await
         .expect("start pools");
 
     // Draw the bracket EARLY — no scores yet, standings all zero.
-    app.generate_bracket(t_id, 1, None).await.expect("early draw");
+    app.generate_bracket(t_id, 1, None)
+        .await
+        .expect("early draw");
 
     // Now play the pool matches: each winner (team_a) beats both opponents on a
     // single court, sequentially — BO1 completes and frees the court each time.
@@ -310,7 +324,9 @@ async fn regenerate_bracket_reseeds_after_pool_scores() {
     }
 
     // Re-generate — must re-seed from the real standings.
-    app.generate_bracket(t_id, 1, None).await.expect("regenerate");
+    app.generate_bracket(t_id, 1, None)
+        .await
+        .expect("regenerate");
 
     let view = app.bracket_view(t_id).await.expect("bracket view");
     let main_names: std::collections::HashSet<String> = view
@@ -326,10 +342,22 @@ async fn regenerate_bracket_reseeds_after_pool_scores() {
         .flatten()
         .collect();
 
-    assert!(main_names.contains("P1_WIN"), "pool 1 winner is in the main draw");
-    assert!(main_names.contains("P2_WIN"), "pool 2 winner is in the main draw");
-    assert!(!main_names.contains("P1_A") && !main_names.contains("P1_B"), "pool 1 losers not in main");
-    assert!(cons_names.contains("P1_A"), "pool 1 loser is in the consolation draw");
+    assert!(
+        main_names.contains("P1_WIN"),
+        "pool 1 winner is in the main draw"
+    );
+    assert!(
+        main_names.contains("P2_WIN"),
+        "pool 2 winner is in the main draw"
+    );
+    assert!(
+        !main_names.contains("P1_A") && !main_names.contains("P1_B"),
+        "pool 1 losers not in main"
+    );
+    assert!(
+        cons_names.contains("P1_A"),
+        "pool 1 loser is in the consolation draw"
+    );
 }
 
 /// Regression (TDD): the early garbage draw schedules finals matches that the
@@ -389,8 +417,16 @@ async fn regenerate_bracket_reseeds_even_if_garbage_final_started() {
         t_id,
         TournamentCommand::GeneratePools {
             pools: vec![
-                Pool { id: pool1, name: "P1".into(), teams: vec![p1_la, p1_lb, p1_win] },
-                Pool { id: pool2, name: "P2".into(), teams: vec![p2_la, p2_lb, p2_win] },
+                Pool {
+                    id: pool1,
+                    name: "P1".into(),
+                    teams: vec![p1_la, p1_lb, p1_win],
+                },
+                Pool {
+                    id: pool2,
+                    name: "P2".into(),
+                    teams: vec![p2_la, p2_lb, p2_win],
+                },
             ],
         },
     )
@@ -399,15 +435,23 @@ async fn regenerate_bracket_reseeds_even_if_garbage_final_started() {
 
     // Two courts: one for the (garbage) final, one for pool matches.
     let (c_pool, c_final) = (CourtId::new(), CourtId::new());
-    app.tournament(t_id, TournamentCommand::ConfigureCourts { courts: vec![c_pool, c_final] })
-        .await
-        .expect("courts");
+    app.tournament(
+        t_id,
+        TournamentCommand::ConfigureCourts {
+            courts: vec![c_pool, c_final],
+        },
+    )
+    .await
+    .expect("courts");
     app.tournament(t_id, TournamentCommand::StartPoolPhase)
         .await
         .expect("start pools");
 
     // Early draw on empty standings → returns the scheduled garbage final(s).
-    let early = app.generate_bracket(t_id, 1, None).await.expect("early draw");
+    let early = app
+        .generate_bracket(t_id, 1, None)
+        .await
+        .expect("early draw");
     assert!(!early.is_empty(), "early draw schedules a final");
     // Start AND SCORE the garbage final — mimics prod, where the bad draw's
     // finals were auto-dispatched and even played before anyone noticed.
@@ -448,7 +492,9 @@ async fn regenerate_bracket_reseeds_even_if_garbage_final_started() {
     }
 
     // Re-generate must succeed (started-but-unscored garbage final dropped).
-    app.generate_bracket(t_id, 1, None).await.expect("regenerate after started garbage final");
+    app.generate_bracket(t_id, 1, None)
+        .await
+        .expect("regenerate after started garbage final");
 
     let view = app.bracket_view(t_id).await.expect("bracket view");
     let main_names: std::collections::HashSet<String> = view
@@ -457,8 +503,14 @@ async fn regenerate_bracket_reseeds_even_if_garbage_final_started() {
         .flat_map(|n| [n.team_a.clone(), n.team_b.clone()])
         .flatten()
         .collect();
-    assert!(main_names.contains("P1_WIN"), "pool 1 winner in main after re-seed");
-    assert!(main_names.contains("P2_WIN"), "pool 2 winner in main after re-seed");
+    assert!(
+        main_names.contains("P1_WIN"),
+        "pool 1 winner in main after re-seed"
+    );
+    assert!(
+        main_names.contains("P2_WIN"),
+        "pool 2 winner in main after re-seed"
+    );
     assert!(!main_names.contains("P1_A"), "pool 1 loser not in main");
 }
 
@@ -503,8 +555,16 @@ async fn regenerate_bracket_preserves_results_when_seeds_unchanged() {
         t_id,
         TournamentCommand::GeneratePools {
             pools: vec![
-                Pool { id: pool1, name: "P1".into(), teams: vec![a, b] },
-                Pool { id: pool2, name: "P2".into(), teams: vec![c, d] },
+                Pool {
+                    id: pool1,
+                    name: "P1".into(),
+                    teams: vec![a, b],
+                },
+                Pool {
+                    id: pool2,
+                    name: "P2".into(),
+                    teams: vec![c, d],
+                },
             ],
         },
     )
@@ -512,9 +572,14 @@ async fn regenerate_bracket_preserves_results_when_seeds_unchanged() {
     .expect("pools");
 
     let court = CourtId::new();
-    app.tournament(t_id, TournamentCommand::ConfigureCourts { courts: vec![court] })
-        .await
-        .expect("courts");
+    app.tournament(
+        t_id,
+        TournamentCommand::ConfigureCourts {
+            courts: vec![court],
+        },
+    )
+    .await
+    .expect("courts");
     app.tournament(t_id, TournamentCommand::StartPoolPhase)
         .await
         .expect("start pools");
@@ -535,25 +600,39 @@ async fn regenerate_bracket_preserves_results_when_seeds_unchanged() {
         )
         .await
         .expect("schedule pool");
-        app.match_cmd(m, MatchCommand::Start { court_id: court }).await.expect("start");
-        app.match_cmd(m, MatchCommand::RecordSet { a: 21, b: 0 }).await.expect("record");
+        app.match_cmd(m, MatchCommand::Start { court_id: court })
+            .await
+            .expect("start");
+        app.match_cmd(m, MatchCommand::RecordSet { a: 21, b: 0 })
+            .await
+            .expect("record");
     }
 
     // Correct draw → final A vs C; play it (A wins).
     let created = app.generate_bracket(t_id, 1, None).await.expect("draw");
     let final_id = *created.first().expect("a final was scheduled");
-    app.match_cmd(final_id, MatchCommand::Start { court_id: court }).await.expect("start final");
-    app.match_cmd(final_id, MatchCommand::RecordSet { a: 21, b: 0 }).await.expect("score final");
+    app.match_cmd(final_id, MatchCommand::Start { court_id: court })
+        .await
+        .expect("start final");
+    app.match_cmd(final_id, MatchCommand::RecordSet { a: 21, b: 0 })
+        .await
+        .expect("score final");
 
     // Re-generate with the same per_pool → seeds identical → result preserved.
-    app.generate_bracket(t_id, 1, None).await.expect("regenerate same seeds");
+    app.generate_bracket(t_id, 1, None)
+        .await
+        .expect("regenerate same seeds");
 
     let view = app.bracket_view(t_id).await.expect("view");
     let final_winner = view
         .iter()
         .filter(|n| matches!(n.kind, BracketKind::Main))
         .find_map(|n| n.winner.clone());
-    assert_eq!(final_winner.as_deref(), Some("A"), "real finals result survives a re-Générer");
+    assert_eq!(
+        final_winner.as_deref(),
+        Some("A"),
+        "real finals result survives a re-Générer"
+    );
 }
 
 /// Guarantee: the `per_pool` argument actually changes who qualifies — more
@@ -600,8 +679,16 @@ async fn per_pool_changes_the_qualified_count() {
         t_id,
         TournamentCommand::GeneratePools {
             pools: vec![
-                Pool { id: pool1, name: "P1".into(), teams: p1.to_vec() },
-                Pool { id: pool2, name: "P2".into(), teams: p2.to_vec() },
+                Pool {
+                    id: pool1,
+                    name: "P1".into(),
+                    teams: p1.to_vec(),
+                },
+                Pool {
+                    id: pool2,
+                    name: "P2".into(),
+                    teams: p2.to_vec(),
+                },
             ],
         },
     )
@@ -609,9 +696,14 @@ async fn per_pool_changes_the_qualified_count() {
     .expect("pools");
 
     let court = CourtId::new();
-    app.tournament(t_id, TournamentCommand::ConfigureCourts { courts: vec![court] })
-        .await
-        .expect("courts");
+    app.tournament(
+        t_id,
+        TournamentCommand::ConfigureCourts {
+            courts: vec![court],
+        },
+    )
+    .await
+    .expect("courts");
     app.tournament(t_id, TournamentCommand::StartPoolPhase)
         .await
         .expect("start pools");
@@ -628,13 +720,21 @@ async fn per_pool_changes_the_qualified_count() {
                     format: MatchFormat::BestOf1,
                     team_a: a,
                     team_b: b,
-                    pool_id: Some(if p.as_ptr() == p1.as_ptr() { pool1 } else { pool2 }),
+                    pool_id: Some(if p.as_ptr() == p1.as_ptr() {
+                        pool1
+                    } else {
+                        pool2
+                    }),
                 },
             )
             .await
             .expect("schedule");
-            app.match_cmd(m, MatchCommand::Start { court_id: court }).await.expect("start");
-            app.match_cmd(m, MatchCommand::RecordSet { a: 21, b: 0 }).await.expect("record");
+            app.match_cmd(m, MatchCommand::Start { court_id: court })
+                .await
+                .expect("start");
+            app.match_cmd(m, MatchCommand::RecordSet { a: 21, b: 0 })
+                .await
+                .expect("record");
         }
     }
 
@@ -650,10 +750,14 @@ async fn per_pool_changes_the_qualified_count() {
         s.len()
     };
 
-    app.generate_bracket(t_id, 1, None).await.expect("draw per_pool=1");
+    app.generate_bracket(t_id, 1, None)
+        .await
+        .expect("draw per_pool=1");
     let one = main_count(&app.bracket_view(t_id).await.expect("view1"));
 
-    app.generate_bracket(t_id, 2, None).await.expect("draw per_pool=2");
+    app.generate_bracket(t_id, 2, None)
+        .await
+        .expect("draw per_pool=2");
     let two = main_count(&app.bracket_view(t_id).await.expect("view2"));
 
     assert_eq!(one, 2, "per_pool=1 → 1 team per pool in the main draw");
@@ -704,17 +808,30 @@ async fn recording_a_bracket_result_auto_advances() {
         t_id,
         TournamentCommand::GeneratePools {
             pools: vec![
-                Pool { id: pool1, name: "P1".into(), teams: p1.to_vec() },
-                Pool { id: pool2, name: "P2".into(), teams: p2.to_vec() },
+                Pool {
+                    id: pool1,
+                    name: "P1".into(),
+                    teams: p1.to_vec(),
+                },
+                Pool {
+                    id: pool2,
+                    name: "P2".into(),
+                    teams: p2.to_vec(),
+                },
             ],
         },
     )
     .await
     .expect("pools");
     let court = CourtId::new();
-    app.tournament(t_id, TournamentCommand::ConfigureCourts { courts: vec![court] })
-        .await
-        .expect("courts");
+    app.tournament(
+        t_id,
+        TournamentCommand::ConfigureCourts {
+            courts: vec![court],
+        },
+    )
+    .await
+    .expect("courts");
     app.tournament(t_id, TournamentCommand::StartPoolPhase)
         .await
         .expect("start pools");
@@ -739,8 +856,12 @@ async fn recording_a_bracket_result_auto_advances() {
         )
         .await
         .expect("schedule");
-        app.match_cmd(m, MatchCommand::Start { court_id: court }).await.expect("start");
-        app.match_cmd(m, MatchCommand::RecordSet { a: 21, b: 0 }).await.expect("record");
+        app.match_cmd(m, MatchCommand::Start { court_id: court })
+            .await
+            .expect("start");
+        app.match_cmd(m, MatchCommand::RecordSet { a: 21, b: 0 })
+            .await
+            .expect("record");
     }
 
     // 2 qualified/pool → main draw of 4 (two semis + a final).
@@ -762,7 +883,9 @@ async fn recording_a_bracket_result_auto_advances() {
             break;
         }
         for id in pending {
-            app.match_cmd(id, MatchCommand::Start { court_id: court }).await.expect("start bracket");
+            app.match_cmd(id, MatchCommand::Start { court_id: court })
+                .await
+                .expect("start bracket");
             app.record_set(id, 21, 0).await.expect("record bracket");
         }
         rounds += 1;
@@ -775,9 +898,18 @@ async fn recording_a_bracket_result_auto_advances() {
         .iter()
         .find(|n| matches!(n.kind, BracketKind::Main) && n.round == 2);
     let final_node = final_node.expect("a main final exists");
-    assert!(final_node.team_a.is_some() && final_node.team_b.is_some(), "final has both teams");
-    assert!(final_node.winner.is_some(), "final was played thanks to auto-advance");
-    assert!(rounds >= 2, "took at least a semis round then a final round");
+    assert!(
+        final_node.team_a.is_some() && final_node.team_b.is_some(),
+        "final has both teams"
+    );
+    assert!(
+        final_node.winner.is_some(),
+        "final was played thanks to auto-advance"
+    );
+    assert!(
+        rounds >= 2,
+        "took at least a semis round then a final round"
+    );
 }
 
 /// Resetting a bracket match drops its result so it can be replayed: the match
@@ -819,14 +951,22 @@ async fn reset_bracket_match_clears_result_for_replay() {
         .expect("register");
     }
     let court = CourtId::new();
-    app.tournament(t_id, TournamentCommand::ConfigureCourts { courts: vec![court] })
-        .await
-        .expect("courts");
+    app.tournament(
+        t_id,
+        TournamentCommand::ConfigureCourts {
+            courts: vec![court],
+        },
+    )
+    .await
+    .expect("courts");
 
     // Draw a 4-team main bracket (two semis + final) and schedule the semis.
     app.bracket(
         t_id,
-        BracketCommand::Draw { main_seeds: teams.to_vec(), consolation_seeds: vec![] },
+        BracketCommand::Draw {
+            main_seeds: teams.to_vec(),
+            consolation_seeds: vec![],
+        },
     )
     .await
     .expect("draw");
@@ -842,7 +982,9 @@ async fn reset_bracket_match_clears_result_for_replay() {
             .map(|m| m.id)
             .expect("a semi is scheduled")
     };
-    app.match_cmd(semi, MatchCommand::Start { court_id: court }).await.expect("start");
+    app.match_cmd(semi, MatchCommand::Start { court_id: court })
+        .await
+        .expect("start");
     app.record_set(semi, 21, 0).await.expect("record");
 
     let won = app
@@ -898,7 +1040,10 @@ async fn reset_bracket_match_clears_result_for_replay() {
     )
     .await
     .expect("schedule pool");
-    assert!(app.reset_bracket_match(pm).await.is_err(), "pool match reset rejected");
+    assert!(
+        app.reset_bracket_match(pm).await.is_err(),
+        "pool match reset rejected"
+    );
 }
 
 /// The bracket view carries each materialized node's match id and live score so
@@ -940,13 +1085,21 @@ async fn bracket_view_carries_match_id_and_live_score() {
         .expect("register");
     }
     let court = CourtId::new();
-    app.tournament(t_id, TournamentCommand::ConfigureCourts { courts: vec![court] })
-        .await
-        .expect("courts");
+    app.tournament(
+        t_id,
+        TournamentCommand::ConfigureCourts {
+            courts: vec![court],
+        },
+    )
+    .await
+    .expect("courts");
 
     app.bracket(
         t_id,
-        BracketCommand::Draw { main_seeds: teams.to_vec(), consolation_seeds: vec![] },
+        BracketCommand::Draw {
+            main_seeds: teams.to_vec(),
+            consolation_seeds: vec![],
+        },
     )
     .await
     .expect("draw");
@@ -1029,16 +1182,25 @@ async fn reset_bracket_clears_the_whole_draw() {
     }
     app.bracket(
         t_id,
-        BracketCommand::Draw { main_seeds: teams.to_vec(), consolation_seeds: vec![] },
+        BracketCommand::Draw {
+            main_seeds: teams.to_vec(),
+            consolation_seeds: vec![],
+        },
     )
     .await
     .expect("draw");
     app.advance_bracket(t_id).await.expect("advance");
-    assert!(!app.bracket_view(t_id).await.expect("view").is_empty(), "bracket drawn");
+    assert!(
+        !app.bracket_view(t_id).await.expect("view").is_empty(),
+        "bracket drawn"
+    );
 
     app.reset_bracket(t_id).await.expect("reset bracket");
 
-    assert!(app.bracket_view(t_id).await.expect("view").is_empty(), "bracket cleared");
+    assert!(
+        app.bracket_view(t_id).await.expect("view").is_empty(),
+        "bracket cleared"
+    );
     let finals = app
         .board(t_id)
         .await
@@ -1052,7 +1214,10 @@ async fn reset_bracket_clears_the_whole_draw() {
     // Re-draw works after a reset.
     app.bracket(
         t_id,
-        BracketCommand::Draw { main_seeds: teams.to_vec(), consolation_seeds: vec![] },
+        BracketCommand::Draw {
+            main_seeds: teams.to_vec(),
+            consolation_seeds: vec![],
+        },
     )
     .await
     .expect("redraw after reset");
@@ -1096,21 +1261,32 @@ async fn per_round_format_makes_the_final_best_of_3() {
         .expect("register");
     }
     let court = CourtId::new();
-    app.tournament(t_id, TournamentCommand::ConfigureCourts { courts: vec![court] })
-        .await
-        .expect("courts");
+    app.tournament(
+        t_id,
+        TournamentCommand::ConfigureCourts {
+            courts: vec![court],
+        },
+    )
+    .await
+    .expect("courts");
 
     // Final (2 teams) is best-of-3.
     app.tournament(
         t_id,
-        TournamentCommand::SetBracketRoundFormat { round_size: 2, format: MatchFormat::BestOf3 },
+        TournamentCommand::SetBracketRoundFormat {
+            round_size: 2,
+            format: MatchFormat::BestOf3,
+        },
     )
     .await
     .expect("set round format");
 
     app.bracket(
         t_id,
-        BracketCommand::Draw { main_seeds: vec![a, b], consolation_seeds: vec![] },
+        BracketCommand::Draw {
+            main_seeds: vec![a, b],
+            consolation_seeds: vec![],
+        },
     )
     .await
     .expect("draw");
@@ -1125,7 +1301,9 @@ async fn per_round_format_makes_the_final_best_of_3() {
             .map(|m| m.id)
             .expect("final scheduled")
     };
-    app.match_cmd(final_id, MatchCommand::Start { court_id: court }).await.expect("start");
+    app.match_cmd(final_id, MatchCommand::Start { court_id: court })
+        .await
+        .expect("start");
     app.record_set(final_id, 21, 0).await.expect("set 1");
 
     // best-of-3 → one set is not enough; still playing.
@@ -1335,7 +1513,10 @@ async fn a_team_cannot_be_started_on_two_courts_at_once() {
 
     // A is now on court1; starting m2 (also A) on court2 must be refused.
     let clash = app.start_match(m2, court2).await;
-    assert!(clash.is_err(), "a team cannot play two courts simultaneously");
+    assert!(
+        clash.is_err(),
+        "a team cannot play two courts simultaneously"
+    );
 }
 
 #[tokio::test]
@@ -1452,7 +1633,10 @@ async fn partial_score_is_recorded_and_flagged_irregular() {
     .await
     .expect("schedule m3");
     app.start_match(m3, court1).await.expect("m3 starts");
-    assert!(app.submit_score(m3, 12, 12).await.is_err(), "a tie is rejected");
+    assert!(
+        app.submit_score(m3, 12, 12).await.is_err(),
+        "a tie is rejected"
+    );
 }
 
 #[tokio::test]
@@ -1689,7 +1873,11 @@ async fn forecast_eta_skips_finished_matches() {
             .expect("match in forecast")
     };
 
-    assert_eq!(eta_of(m1), (SchedStatus::Done, 0), "finished match has no ETA");
+    assert_eq!(
+        eta_of(m1),
+        (SchedStatus::Done, 0),
+        "finished match has no ETA"
+    );
     assert_eq!(
         eta_of(m2),
         (SchedStatus::Pending, 0),

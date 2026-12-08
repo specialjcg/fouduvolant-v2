@@ -1,6 +1,5 @@
 use super::*;
 
-
 /// Which bracket a node belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BracketKind {
@@ -219,10 +218,8 @@ fn build_tree(
         effective.push(winner);
     }
 
-    let slot_teams: Vec<Option<TeamId>> = seed_slots(size)
-        .iter()
-        .map(|&s| effective[s - 1])
-        .collect();
+    let slot_teams: Vec<Option<TeamId>> =
+        seed_slots(size).iter().map(|&s| effective[s - 1]).collect();
     nodes.extend(build_rounds(kind, slot_teams, lk));
 
     // Third-place match (petite finale) as soon as there are real semifinals

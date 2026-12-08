@@ -15,7 +15,6 @@ use domain::matches::MatchCommand;
 use crate::dto::*;
 use crate::error::ApiError;
 
-
 pub(crate) async fn schedule_match(
     State(app): State<Arc<App>>,
     Path(id): Path<Uuid>,
@@ -37,7 +36,6 @@ pub(crate) async fn schedule_match(
     Ok((StatusCode::CREATED, Json(IdResponse { id: match_id.0 })).into_response())
 }
 
-
 pub(crate) async fn start_match(
     State(app): State<Arc<App>>,
     Path(id): Path<Uuid>,
@@ -46,7 +44,6 @@ pub(crate) async fn start_match(
     app.start_match(MatchId(id), CourtId(body.court_id)).await?;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
-
 
 /// Move a live match to another court.
 pub(crate) async fn move_match(
@@ -57,7 +54,6 @@ pub(crate) async fn move_match(
     app.move_match(MatchId(id), CourtId(body.court_id)).await?;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
-
 
 pub(crate) async fn record_set(
     State(app): State<Arc<App>>,
@@ -70,7 +66,6 @@ pub(crate) async fn record_set(
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
-
 pub(crate) async fn rescore(
     State(app): State<Arc<App>>,
     Path(id): Path<Uuid>,
@@ -80,7 +75,6 @@ pub(crate) async fn rescore(
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
-
 pub(crate) async fn reset_match(
     State(app): State<Arc<App>>,
     Path(id): Path<Uuid>,
@@ -89,7 +83,6 @@ pub(crate) async fn reset_match(
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
-
 pub(crate) async fn unstart_match(
     State(app): State<Arc<App>>,
     Path(id): Path<Uuid>,
@@ -97,7 +90,6 @@ pub(crate) async fn unstart_match(
     app.unstart_match(MatchId(id)).await?;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
-
 
 pub(crate) async fn concede_match(
     State(app): State<Arc<App>>,
@@ -108,7 +100,6 @@ pub(crate) async fn concede_match(
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
-
 pub(crate) async fn dispatch(
     State(app): State<Arc<App>>,
     Path(id): Path<Uuid>,
@@ -116,5 +107,3 @@ pub(crate) async fn dispatch(
     let started = app.dispatch_courts(TournamentId(id)).await?;
     Ok(Json(DispatchResponse { started }).into_response())
 }
-
-

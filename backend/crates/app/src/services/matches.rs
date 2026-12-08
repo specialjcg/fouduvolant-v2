@@ -18,10 +18,9 @@ impl App {
     pub async fn start_match(&self, match_id: MatchId, court_id: CourtId) -> Result<(), AppError> {
         let projection = self.match_projection().await?;
         let views = projection.views();
-        if views
-            .iter()
-            .any(|v| v.court == Some(court_id) && v.status == SchedStatus::Playing && v.id != match_id)
-        {
+        if views.iter().any(|v| {
+            v.court == Some(court_id) && v.status == SchedStatus::Playing && v.id != match_id
+        }) {
             return Err(AppError::Command("terrain déjà occupé".into()));
         }
         // A team cannot play two matches at once: refuse if either side is
@@ -54,11 +53,9 @@ impl App {
     /// or on a command/store failure.
     pub async fn move_match(&self, match_id: MatchId, court_id: CourtId) -> Result<(), AppError> {
         let projection = self.match_projection().await?;
-        if projection
-            .views()
-            .iter()
-            .any(|v| v.court == Some(court_id) && v.status == SchedStatus::Playing && v.id != match_id)
-        {
+        if projection.views().iter().any(|v| {
+            v.court == Some(court_id) && v.status == SchedStatus::Playing && v.id != match_id
+        }) {
             return Err(AppError::Command("terrain déjà occupé".into()));
         }
         self.match_cmd(match_id, MatchCommand::Move { court_id })

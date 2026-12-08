@@ -328,8 +328,7 @@ impl App {
                 }
                 TournamentEvent::PoolsGenerated { pools } => {
                     // Regenerating pools drops pins for pools that no longer exist.
-                    let ids: std::collections::HashSet<_> =
-                        pools.iter().map(|p| p.id).collect();
+                    let ids: std::collections::HashSet<_> = pools.iter().map(|p| p.id).collect();
                     view.pool_courts.retain(|pc| ids.contains(&pc.pool));
                     view.pools = pools;
                 }
@@ -363,8 +362,7 @@ impl App {
             match ev {
                 // Regenerating pools drops pins for pools that no longer exist.
                 TournamentEvent::PoolsGenerated { pools } => {
-                    let ids: std::collections::HashSet<_> =
-                        pools.iter().map(|p| p.id).collect();
+                    let ids: std::collections::HashSet<_> = pools.iter().map(|p| p.id).collect();
                     map.retain(|p, _| ids.contains(p));
                 }
                 TournamentEvent::PoolCourtAssigned { pool_id, court_id } => {
@@ -390,14 +388,13 @@ impl App {
 
     /// Hard-delete a single match's event stream.
     async fn delete_match(&self, match_id: MatchId) -> Result<(), AppError> {
-        self.db.delete_aggregate("Match", &match_id.to_string()).await
+        self.db
+            .delete_aggregate("Match", &match_id.to_string())
+            .await
     }
 
     /// Replay a tournament's events in sequence order.
-    async fn tournament_events(
-        &self,
-        id: TournamentId,
-    ) -> Result<Vec<TournamentEvent>, AppError> {
+    async fn tournament_events(&self, id: TournamentId) -> Result<Vec<TournamentEvent>, AppError> {
         let mut events = Vec::new();
         for payload in self.db.events_for("Tournament", &id.to_string()).await? {
             events.push(serde_json::from_value(payload)?);

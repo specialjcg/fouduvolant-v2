@@ -237,8 +237,8 @@ impl MatchProjection {
 mod tests {
     use super::*;
     use crate::ids::{PoolId, TeamId, TournamentId};
-    use crate::score::{MatchFormat, SetScore};
     use crate::scheduling::{plan, SchedStatus};
+    use crate::score::{MatchFormat, SetScore};
     use std::collections::HashMap;
 
     fn scheduled(id: MatchId, pool: PoolId, a: TeamId, b: TeamId) -> MatchEvent {
@@ -271,12 +271,27 @@ mod tests {
                 pool_id: Some(pool),
             },
         );
-        proj.apply(id, &MatchEvent::MatchStarted { court_id: CourtId::new() });
-        proj.apply(id, &MatchEvent::SetRecorded { set: SetScore::new(21, 15).unwrap() });
-        proj.apply(id, &MatchEvent::SetRecorded { set: SetScore::new(21, 10).unwrap() });
+        proj.apply(
+            id,
+            &MatchEvent::MatchStarted {
+                court_id: CourtId::new(),
+            },
+        );
+        proj.apply(
+            id,
+            &MatchEvent::SetRecorded {
+                set: SetScore::new(21, 15).unwrap(),
+            },
+        );
+        proj.apply(
+            id,
+            &MatchEvent::SetRecorded {
+                set: SetScore::new(21, 10).unwrap(),
+            },
+        );
 
         let v = proj.get(id).unwrap();
-        assert_eq!(v.sets, vec![( 21, 15 ), ( 21, 10 )], "both sets kept in order");
+        assert_eq!(v.sets, vec![(21, 15), (21, 10)], "both sets kept in order");
         assert_eq!(v.points_a, 42, "points_a is the running sum (21+21)");
         assert_eq!(v.points_b, 25);
     }
@@ -315,8 +330,20 @@ mod tests {
         let (a, b) = (TeamId::new(), TeamId::new());
 
         proj.apply(id, &scheduled(id, pool, a, b));
-        proj.apply(id, &MatchEvent::MatchStarted { court_id: CourtId::new() });
-        proj.apply(id, &MatchEvent::ScoreForced { a: 15, b: 10, winner: a });
+        proj.apply(
+            id,
+            &MatchEvent::MatchStarted {
+                court_id: CourtId::new(),
+            },
+        );
+        proj.apply(
+            id,
+            &MatchEvent::ScoreForced {
+                a: 15,
+                b: 10,
+                winner: a,
+            },
+        );
 
         let v = proj.get(id).unwrap();
         assert_eq!(v.status, SchedStatus::Done);
@@ -352,15 +379,24 @@ mod tests {
         let (a, b) = (TeamId::new(), TeamId::new());
 
         proj.apply(id, &scheduled(id, pool, a, b));
-        proj.apply(id, &MatchEvent::MatchStarted { court_id: CourtId::new() });
         proj.apply(
             id,
-            &MatchEvent::SetRecorded { set: SetScore::new(21, 15).unwrap() },
+            &MatchEvent::MatchStarted {
+                court_id: CourtId::new(),
+            },
+        );
+        proj.apply(
+            id,
+            &MatchEvent::SetRecorded {
+                set: SetScore::new(21, 15).unwrap(),
+            },
         );
         // Duplicate — must be ignored.
         proj.apply(
             id,
-            &MatchEvent::SetRecorded { set: SetScore::new(21, 10).unwrap() },
+            &MatchEvent::SetRecorded {
+                set: SetScore::new(21, 10).unwrap(),
+            },
         );
 
         let v = proj.get(id).unwrap();
@@ -377,18 +413,30 @@ mod tests {
         let (a, b) = (TeamId::new(), TeamId::new());
 
         proj.apply(id, &scheduled(id, pool, a, b));
-        proj.apply(id, &MatchEvent::MatchStarted { court_id: CourtId::new() });
         proj.apply(
             id,
-            &MatchEvent::SetRecorded { set: SetScore::new(21, 15).unwrap() },
+            &MatchEvent::MatchStarted {
+                court_id: CourtId::new(),
+            },
         );
         proj.apply(
             id,
-            &MatchEvent::Rescored { set: SetScore::new(21, 18).unwrap(), winner: a },
+            &MatchEvent::SetRecorded {
+                set: SetScore::new(21, 15).unwrap(),
+            },
         );
         proj.apply(
             id,
-            &MatchEvent::SetRecorded { set: SetScore::new(21, 5).unwrap() },
+            &MatchEvent::Rescored {
+                set: SetScore::new(21, 18).unwrap(),
+                winner: a,
+            },
+        );
+        proj.apply(
+            id,
+            &MatchEvent::SetRecorded {
+                set: SetScore::new(21, 5).unwrap(),
+            },
         );
 
         let v = proj.get(id).unwrap();
@@ -407,8 +455,18 @@ mod tests {
         assert_eq!(proj.get(m2).unwrap().seq, 1);
 
         // Complete m2 first, then m1: done_order reflects completion order.
-        proj.apply(m2, &MatchEvent::Completed { winner: TeamId::new() });
-        proj.apply(m1, &MatchEvent::Completed { winner: TeamId::new() });
+        proj.apply(
+            m2,
+            &MatchEvent::Completed {
+                winner: TeamId::new(),
+            },
+        );
+        proj.apply(
+            m1,
+            &MatchEvent::Completed {
+                winner: TeamId::new(),
+            },
+        );
         assert_eq!(proj.get(m2).unwrap().done_order, Some(0));
         assert_eq!(proj.get(m1).unwrap().done_order, Some(1));
     }
@@ -424,6 +482,9 @@ mod tests {
         }
         let plans = plan(&proj.views(), &[court], &HashMap::new());
         assert_eq!(plans.len(), 1);
-        assert!(plans[0].next.is_some(), "planner suggests from projected views");
+        assert!(
+            plans[0].next.is_some(),
+            "planner suggests from projected views"
+        );
     }
 }

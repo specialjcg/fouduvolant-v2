@@ -4,7 +4,9 @@
 use std::collections::{HashMap, HashSet};
 
 use cqrs_es::AggregateError;
-use domain::bracket::{build_bracket, reseed_pool_separation, BracketCommand, BracketError, BracketKind, BracketNode};
+use domain::bracket::{
+    build_bracket, reseed_pool_separation, BracketCommand, BracketError, BracketKind, BracketNode,
+};
 use domain::ids::{MatchId, TeamId, TournamentId};
 use domain::matches::MatchCommand;
 use domain::scheduling::MatchView;
@@ -50,7 +52,8 @@ impl App {
         main.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
         cons.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
         let mut main_seeds: Vec<TeamId> = main.into_iter().map(|(_, _, t)| t).collect();
-        let mut consolation_seeds: Vec<TeamId> = cons.into_iter().map(|(_, _, t, _, _)| t).collect();
+        let mut consolation_seeds: Vec<TeamId> =
+            cons.into_iter().map(|(_, _, t, _, _)| t).collect();
         // Avoid first-round same-pool matchups where possible.
         reseed_pool_separation(&mut main_seeds, &pool_of);
         reseed_pool_separation(&mut consolation_seeds, &pool_of);
@@ -84,7 +87,10 @@ impl App {
         match self
             .bracket(
                 tournament_id,
-                BracketCommand::Draw { main_seeds, consolation_seeds },
+                BracketCommand::Draw {
+                    main_seeds,
+                    consolation_seeds,
+                },
             )
             .await
         {
@@ -140,10 +146,16 @@ impl App {
                 .max()
                 .unwrap_or(1)
         };
-        let (max_main, max_cons) =
-            (max_round_of(BracketKind::Main), max_round_of(BracketKind::Consolation));
+        let (max_main, max_cons) = (
+            max_round_of(BracketKind::Main),
+            max_round_of(BracketKind::Consolation),
+        );
         let format_of = |node: &BracketNode| -> MatchFormat {
-            let max_r = if node.kind == BracketKind::Main { max_main } else { max_cons };
+            let max_r = if node.kind == BracketKind::Main {
+                max_main
+            } else {
+                max_cons
+            };
             let size: u16 = match node.round {
                 0 => 1u16 << max_r,
                 255 => 2,
@@ -229,7 +241,10 @@ impl App {
     /// Drop bracket matches whose pairing is no longer part of the recomputed
     /// tree (e.g. after a re-score flipped an earlier-round winner), then
     /// re-advance to schedule the correct matches.
-    pub(crate) async fn reconcile_bracket(&self, tournament_id: TournamentId) -> Result<(), AppError> {
+    pub(crate) async fn reconcile_bracket(
+        &self,
+        tournament_id: TournamentId,
+    ) -> Result<(), AppError> {
         let Some((main_seeds, consolation_seeds)) = self.bracket_seeds(tournament_id).await? else {
             return Ok(());
         };
@@ -333,9 +348,15 @@ impl App {
         tournament_id: TournamentId,
     ) -> Result<Option<(Vec<TeamId>, Vec<TeamId>)>, AppError> {
         let mut seeds = None;
-        for payload in self.db.events_for("Bracket", &tournament_id.to_string()).await? {
-            let domain::bracket::BracketEvent::Drawn { main_seeds, consolation_seeds } =
-                serde_json::from_value(payload)?;
+        for payload in self
+            .db
+            .events_for("Bracket", &tournament_id.to_string())
+            .await?
+        {
+            let domain::bracket::BracketEvent::Drawn {
+                main_seeds,
+                consolation_seeds,
+            } = serde_json::from_value(payload)?;
             seeds = Some((main_seeds, consolation_seeds));
         }
         Ok(seeds)
@@ -343,7 +364,8 @@ impl App {
 
     /// Hard-delete a tournament's bracket draw so it can be re-seeded.
     pub(crate) async fn delete_bracket(&self, tournament_id: TournamentId) -> Result<(), AppError> {
-        self.db.delete_aggregate("Bracket", &tournament_id.to_string())
+        self.db
+            .delete_aggregate("Bracket", &tournament_id.to_string())
             .await
     }
 }
@@ -398,7 +420,10 @@ mod tests {
         promote_best_remaining(&mut main, &mut cons, 4);
         let promoted: Vec<TeamId> = main[2..].iter().map(|e| e.2).collect();
         assert_eq!(promoted, vec![tid(4), tid(5)]);
-        assert_eq!(cons.iter().map(|e| e.2).collect::<Vec<_>>(), vec![tid(3), tid(6)]);
+        assert_eq!(
+            cons.iter().map(|e| e.2).collect::<Vec<_>>(),
+            vec![tid(3), tid(6)]
+        );
     }
 
     #[test]
