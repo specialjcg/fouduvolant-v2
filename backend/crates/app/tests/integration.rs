@@ -2215,3 +2215,39 @@ async fn forced_correction_also_redraws_the_downstream_bracket() {
     let final_match = main_match(&app, &fx, 2).await.expect("final redrawn");
     assert_ne!(final_match, stale_final, "the stale final is replaced");
 }
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn board_only_shows_the_matches_of_its_own_tournament() {
+    let app = App::connect(&database_url()).await;
+    app.run_migrations().await.expect("migrations");
+    let own = two_pools_played(&app, MatchFormat::BestOf1).await;
+    two_pools_played(&app, MatchFormat::BestOf1).await;
+
+    let board = app.board(own.t_id).await.expect("board");
+
+    assert_eq!(
+        board.matches.len(),
+        6,
+        "the six pool matches of this tournament"
+    );
+    assert!(board.matches.iter().all(|m| m.tournament == own.t_id));
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn standings_only_count_the_matches_of_their_own_tournament() {
+    let app = App::connect(&database_url()).await;
+    app.run_migrations().await.expect("migrations");
+    let own = two_pools_played(&app, MatchFormat::BestOf1).await;
+    two_pools_played(&app, MatchFormat::BestOf1).await;
+
+    let standings = app.standings(own.t_id).await.expect("standings");
+
+    let played: u32 = standings
+        .iter()
+        .flat_map(|pool| pool.rows.iter())
+        .map(|row| row.played)
+        .sum();
+    assert_eq!(played, 12, "six matches, two teams each");
+}

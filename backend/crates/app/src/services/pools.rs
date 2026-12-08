@@ -37,7 +37,7 @@ impl App {
 
         let unordered = |a: TeamId, b: TeamId| if a <= b { (a, b) } else { (b, a) };
         let existing: HashSet<(TeamId, TeamId)> = self
-            .match_projection()
+            .match_projection(tournament_id)
             .await?
             .views()
             .into_iter()
@@ -77,7 +77,7 @@ impl App {
     /// Returns [`AppError`] if a pool match already has a result, or on failure.
     pub async fn redo_pools(&self, tournament_id: TournamentId) -> Result<(), AppError> {
         let played = self
-            .match_projection()
+            .match_projection(tournament_id)
             .await?
             .views()
             .into_iter()
@@ -101,13 +101,10 @@ impl App {
         let Some(view) = self.tournament_view(tournament_id).await? else {
             return Ok(Vec::new());
         };
-        let names: std::collections::HashMap<TeamId, String> = view
-            .teams
-            .iter()
-            .map(|t| (t.id, t.name.clone()))
-            .collect();
+        let names: std::collections::HashMap<TeamId, String> =
+            view.teams.iter().map(|t| (t.id, t.name.clone())).collect();
 
-        let matches = self.match_projection().await?;
+        let matches = self.match_projection(tournament_id).await?;
         let done: Vec<MatchView> = matches
             .views()
             .into_iter()

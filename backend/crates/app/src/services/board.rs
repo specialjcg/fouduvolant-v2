@@ -18,14 +18,17 @@ impl App {
         let courts = self.tournament_courts(tournament_id).await?;
         // Start times come from the event store's created_at (the pure event
         // fold has no clock); only live matches show the chrono.
-        let start_times: HashMap<String, i64> =
-            self.db.match_start_times().await?.into_iter().collect();
+        let start_times: HashMap<String, i64> = self
+            .db
+            .match_start_times(&tournament_id.to_string())
+            .await?
+            .into_iter()
+            .collect();
         let matches: Vec<MatchView> = self
-            .match_projection()
+            .match_projection(tournament_id)
             .await?
             .views()
             .into_iter()
-            .filter(|v| v.tournament == tournament_id)
             .map(|mut v| {
                 if v.status == domain::scheduling::SchedStatus::Playing {
                     v.started_at = start_times.get(&v.id.to_string()).copied();
@@ -52,14 +55,12 @@ impl App {
         let courts = self.tournament_courts(tournament_id).await?;
         let map = self.pool_court_map(tournament_id).await?;
         let views: Vec<MatchView> = self
-            .match_projection()
+            .match_projection(tournament_id)
             .await?
             .views()
             .into_iter()
-            .filter(|v| v.tournament == tournament_id)
             .collect();
-        let by_id: HashMap<MatchId, MatchView> =
-            views.iter().map(|v| (v.id, v.clone())).collect();
+        let by_id: HashMap<MatchId, MatchView> = views.iter().map(|v| (v.id, v.clone())).collect();
 
         let (team_names, pool_names) = match self.tournament_view(tournament_id).await? {
             Some(view) => (

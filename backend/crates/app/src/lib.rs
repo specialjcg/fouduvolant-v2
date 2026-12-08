@@ -416,10 +416,37 @@ impl App {
         Ok(courts)
     }
 
-    /// Replay all `Match` events in global commit order into a projection.
-    async fn match_projection(&self) -> Result<MatchProjection, AppError> {
+    /// Tournament a match was scheduled in, or `None` for an unknown match.
+    async fn tournament_of(&self, match_id: MatchId) -> Result<Option<TournamentId>, AppError> {
+        self.db
+            .match_tournament(&match_id.to_string())
+            .await?
+            .map(|id| id.parse().map(TournamentId).map_err(AppError::BadId))
+            .transpose()
+    }
+
+    /// Projection of the tournament a match belongs to; empty for an unknown match.
+    async fn match_projection_around(
+        &self,
+        match_id: MatchId,
+    ) -> Result<MatchProjection, AppError> {
+        match self.tournament_of(match_id).await? {
+            Some(tournament_id) => self.match_projection(tournament_id).await,
+            None => Ok(MatchProjection::new()),
+        }
+    }
+
+    /// Replay one tournament's `Match` events in global commit order into a projection.
+    async fn match_projection(
+        &self,
+        tournament_id: TournamentId,
+    ) -> Result<MatchProjection, AppError> {
         let mut projection = MatchProjection::new();
-        for (id_str, payload) in self.db.match_events_global().await? {
+        for (id_str, payload) in self
+            .db
+            .tournament_match_events(&tournament_id.to_string())
+            .await?
+        {
             let id = MatchId(id_str.parse().map_err(AppError::BadId)?);
             let event: MatchEvent = serde_json::from_value(payload)?;
             projection.apply(id, &event);

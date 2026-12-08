@@ -78,7 +78,7 @@ impl App {
                 return self.advance_bracket(tournament_id).await;
             }
             let finals: Vec<MatchView> = self
-                .match_projection()
+                .match_projection(tournament_id)
                 .await?
                 .views()
                 .into_iter()
@@ -151,7 +151,7 @@ impl App {
             return Ok(false);
         }
         let walkovers: Vec<(MatchId, TeamId)> = self
-            .match_projection()
+            .match_projection(tournament_id)
             .await?
             .views()
             .into_iter()
@@ -188,7 +188,7 @@ impl App {
         };
 
         let bracket_matches: Vec<MatchView> = self
-            .match_projection()
+            .match_projection(tournament_id)
             .await?
             .views()
             .into_iter()
@@ -273,7 +273,7 @@ impl App {
     /// Returns [`AppError`] on a store failure.
     pub async fn reset_bracket(&self, tournament_id: TournamentId) -> Result<(), AppError> {
         let finals: Vec<MatchView> = self
-            .match_projection()
+            .match_projection(tournament_id)
             .await?
             .views()
             .into_iter()
@@ -293,7 +293,12 @@ impl App {
     /// # Errors
     /// Returns [`AppError`] if the match is unknown, is a pool match, or fails.
     pub async fn reset_bracket_match(&self, match_id: MatchId) -> Result<(), AppError> {
-        let Some(view) = self.match_projection().await?.get(match_id).cloned() else {
+        let Some(view) = self
+            .match_projection_around(match_id)
+            .await?
+            .get(match_id)
+            .cloned()
+        else {
             return Err(AppError::NotFound("match"));
         };
         if view.pool.is_some() {
@@ -334,7 +339,7 @@ impl App {
         a: u8,
         b: u8,
     ) -> Result<usize, AppError> {
-        let projection = self.match_projection().await?;
+        let projection = self.match_projection_around(match_id).await?;
         let Some(target) = projection.get(match_id) else {
             return Ok(0);
         };
@@ -360,7 +365,7 @@ impl App {
         tournament_id: TournamentId,
     ) -> Result<Vec<MatchView>, AppError> {
         Ok(self
-            .match_projection()
+            .match_projection(tournament_id)
             .await?
             .views()
             .into_iter()
@@ -387,7 +392,7 @@ impl App {
         let name = |t: Option<TeamId>| t.and_then(|id| names.get(&id).cloned());
 
         let bracket_matches: Vec<MatchView> = self
-            .match_projection()
+            .match_projection(tournament_id)
             .await?
             .views()
             .into_iter()

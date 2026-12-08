@@ -28,6 +28,12 @@ CREATE INDEX IF NOT EXISTS idx_events_global_seq ON events (global_seq);
 -- Backfilled rows get the migration time — only affects matches live right then.
 ALTER TABLE events ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
 
+-- Tournament of each match, read from its MatchScheduled payload: lets every
+-- read replay only one tournament's matches instead of the whole history.
+CREATE INDEX IF NOT EXISTS idx_events_match_tournament
+    ON events ((payload->'Scheduled'->>'tournament_id'))
+    WHERE aggregate_type = 'Match' AND event_type = 'MatchScheduled';
+
 -- Only needed if snapshotting is enabled (not currently used).
 CREATE TABLE IF NOT EXISTS snapshots
 (

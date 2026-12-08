@@ -3,7 +3,7 @@
 
 use domain::ids::{CourtId, MatchId, TeamId, TournamentId};
 use domain::matches::MatchCommand;
-use domain::scheduling::{SchedStatus, plan};
+use domain::scheduling::{plan, SchedStatus};
 use domain::score::SetScore;
 use domain::tournament::TournamentCommand;
 
@@ -16,7 +16,7 @@ impl App {
     /// # Errors
     /// Returns [`AppError`] if the court is busy, or on a command/store failure.
     pub async fn start_match(&self, match_id: MatchId, court_id: CourtId) -> Result<(), AppError> {
-        let projection = self.match_projection().await?;
+        let projection = self.match_projection_around(match_id).await?;
         let views = projection.views();
         if views.iter().any(|v| {
             v.court == Some(court_id) && v.status == SchedStatus::Playing && v.id != match_id
@@ -52,7 +52,7 @@ impl App {
     /// Returns [`AppError`] if the court is busy, the match is not in progress,
     /// or on a command/store failure.
     pub async fn move_match(&self, match_id: MatchId, court_id: CourtId) -> Result<(), AppError> {
-        let projection = self.match_projection().await?;
+        let projection = self.match_projection_around(match_id).await?;
         if projection.views().iter().any(|v| {
             v.court == Some(court_id) && v.status == SchedStatus::Playing && v.id != match_id
         }) {
@@ -88,7 +88,7 @@ impl App {
         if courts.is_empty() {
             return Ok(Vec::new());
         }
-        let projection = self.match_projection().await?;
+        let projection = self.match_projection(tournament_id).await?;
         let views: Vec<_> = projection
             .views()
             .into_iter()
@@ -140,7 +140,7 @@ impl App {
         self.match_cmd(match_id, MatchCommand::RecordSet { a, b })
             .await
             .map_err(|e| AppError::Command(e.to_string()))?;
-        if let Some(view) = self.match_projection().await?.get(match_id) {
+        if let Some(view) = self.match_projection_around(match_id).await?.get(match_id) {
             if view.pool.is_none() {
                 self.advance_bracket(view.tournament).await?;
             }
@@ -157,7 +157,7 @@ impl App {
         self.match_cmd(match_id, MatchCommand::Concede { winner })
             .await
             .map_err(|e| AppError::Command(e.to_string()))?;
-        if let Some(view) = self.match_projection().await?.get(match_id) {
+        if let Some(view) = self.match_projection_around(match_id).await?.get(match_id) {
             if view.pool.is_none() {
                 self.advance_bracket(view.tournament).await?;
             }
@@ -185,7 +185,7 @@ impl App {
 
         // Concede each pending / in-progress match the team is part of.
         let to_concede: Vec<_> = self
-            .match_projection()
+            .match_projection(tournament_id)
             .await?
             .views()
             .into_iter()
@@ -249,7 +249,7 @@ impl App {
         if SetScore::new(a, b).is_ok() {
             return self.record_set(match_id, a, b).await;
         }
-        let projection = self.match_projection().await?;
+        let projection = self.match_projection_around(match_id).await?;
         let view = projection
             .get(match_id)
             .ok_or(AppError::NotFound("match"))?;
@@ -299,7 +299,7 @@ impl App {
         self.match_cmd(match_id, correction)
             .await
             .map_err(|e| AppError::Command(e.to_string()))?;
-        if let Some(view) = self.match_projection().await?.get(match_id) {
+        if let Some(view) = self.match_projection_around(match_id).await?.get(match_id) {
             if view.pool.is_none() {
                 self.reconcile_bracket(view.tournament).await?;
             }
@@ -313,7 +313,7 @@ impl App {
         self.match_cmd(match_id, MatchCommand::ForceScore { a, b })
             .await
             .map_err(|e| AppError::Command(e.to_string()))?;
-        if let Some(view) = self.match_projection().await?.get(match_id) {
+        if let Some(view) = self.match_projection_around(match_id).await?.get(match_id) {
             if view.pool.is_none() {
                 self.advance_bracket(view.tournament).await?;
             }

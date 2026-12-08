@@ -10,17 +10,30 @@ use sqlx::{Pool, Postgres, Row};
 
 use crate::AppError;
 
+/// Aggregate ids of the matches scheduled in the tournament bound to `$1`.
+/// Served by the `idx_events_match_tournament` partial index.
+const TOURNAMENT_MATCH_IDS: &str = "SELECT aggregate_id FROM events \
+     WHERE aggregate_type = 'Match' AND event_type = 'MatchScheduled' \
+     AND payload->'Scheduled'->>'tournament_id' = $1";
+
 /// The port the application needs from persistence: read raw event payloads and
 /// hard-delete aggregate streams. Implemented by [`Db`] over PostgreSQL.
 #[allow(async_fn_in_trait)]
 pub trait EventStore {
     /// Payloads of one aggregate's events, in sequence order.
     async fn events_for(&self, agg_type: &str, agg_id: &str) -> Result<Vec<Value>, AppError>;
-    /// `(aggregate_id, payload)` of every `Match` event, in global commit order.
-    async fn match_events_global(&self) -> Result<Vec<(String, Value)>, AppError>;
-    /// `(aggregate_id, epoch seconds)` of every match's LATEST `MatchStarted`
-    /// event — wall-clock start time of live matches (chrono "en cours depuis").
-    async fn match_start_times(&self) -> Result<Vec<(String, i64)>, AppError>;
+    /// `(aggregate_id, payload)` of every event of one tournament's matches,
+    /// in global commit order.
+    async fn tournament_match_events(
+        &self,
+        tournament_id: &str,
+    ) -> Result<Vec<(String, Value)>, AppError>;
+    /// Id of the tournament a match was scheduled in, if the match exists.
+    async fn match_tournament(&self, match_id: &str) -> Result<Option<String>, AppError>;
+    /// `(aggregate_id, epoch seconds)` of the LATEST `MatchStarted` event of each
+    /// of one tournament's matches — wall-clock start time of live matches
+    /// (chrono "en cours depuis").
+    async fn match_start_times(&self, tournament_id: &str) -> Result<Vec<(String, i64)>, AppError>;
     /// Ids of tournaments that have been created, in global order.
     async fn created_tournament_ids(&self) -> Result<Vec<String>, AppError>;
     /// Hard-delete one aggregate's events and snapshots.
@@ -78,33 +91,58 @@ impl EventStore for Db {
         Ok(out)
     }
 
-    async fn match_events_global(&self) -> Result<Vec<(String, Value)>, AppError> {
-        let rows = sqlx::query(
+    async fn tournament_match_events(
+        &self,
+        tournament_id: &str,
+    ) -> Result<Vec<(String, Value)>, AppError> {
+        let rows = sqlx::query(&format!(
             "SELECT aggregate_id, payload FROM events \
-             WHERE aggregate_type = 'Match' ORDER BY global_seq",
-        )
+             WHERE aggregate_type = 'Match' AND aggregate_id IN ({TOURNAMENT_MATCH_IDS}) \
+             ORDER BY global_seq"
+        ))
+        .bind(tournament_id)
         .fetch_all(&self.pool)
         .await?;
         let mut out = Vec::with_capacity(rows.len());
         for row in rows {
-            out.push((row.try_get::<String, _>("aggregate_id")?, row.try_get::<Value, _>("payload")?));
+            out.push((
+                row.try_get::<String, _>("aggregate_id")?,
+                row.try_get::<Value, _>("payload")?,
+            ));
         }
         Ok(out)
     }
 
-    async fn match_start_times(&self) -> Result<Vec<(String, i64)>, AppError> {
-        let rows = sqlx::query(
+    async fn match_tournament(&self, match_id: &str) -> Result<Option<String>, AppError> {
+        let tournament_id = sqlx::query_scalar(
+            "SELECT payload->'Scheduled'->>'tournament_id' FROM events \
+             WHERE aggregate_type = 'Match' AND aggregate_id = $1 \
+             AND event_type = 'MatchScheduled'",
+        )
+        .bind(match_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(tournament_id)
+    }
+
+    async fn match_start_times(&self, tournament_id: &str) -> Result<Vec<(String, i64)>, AppError> {
+        let rows = sqlx::query(&format!(
             "SELECT aggregate_id, \
                     EXTRACT(EPOCH FROM MAX(created_at))::bigint AS started_at \
              FROM events \
              WHERE aggregate_type = 'Match' AND event_type = 'MatchStarted' \
-             GROUP BY aggregate_id",
-        )
+             AND aggregate_id IN ({TOURNAMENT_MATCH_IDS}) \
+             GROUP BY aggregate_id"
+        ))
+        .bind(tournament_id)
         .fetch_all(&self.pool)
         .await?;
         let mut out = Vec::with_capacity(rows.len());
         for row in rows {
-            out.push((row.try_get::<String, _>("aggregate_id")?, row.try_get::<i64, _>("started_at")?));
+            out.push((
+                row.try_get::<String, _>("aggregate_id")?,
+                row.try_get::<i64, _>("started_at")?,
+            ));
         }
         Ok(out)
     }
@@ -138,14 +176,11 @@ impl EventStore for Db {
     }
 
     async fn delete_tournament_matches(&self, tournament_id: &str) -> Result<(), AppError> {
-        // Match aggregate ids belonging to this tournament, via the Scheduled payload.
-        let subquery = "SELECT aggregate_id FROM events \
-             WHERE aggregate_type = 'Match' AND event_type = 'MatchScheduled' \
-             AND payload->'Scheduled'->>'tournament_id' = $1";
         // Snapshots first (their selection depends on the events still existing).
         for table in ["snapshots", "events"] {
             sqlx::query(&format!(
-                "DELETE FROM {table} WHERE aggregate_type = 'Match' AND aggregate_id IN ({subquery})"
+                "DELETE FROM {table} WHERE aggregate_type = 'Match' \
+                 AND aggregate_id IN ({TOURNAMENT_MATCH_IDS})"
             ))
             .bind(tournament_id)
             .execute(&self.pool)
