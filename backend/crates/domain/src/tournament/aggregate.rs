@@ -189,7 +189,9 @@ impl Aggregate for Tournament {
 
             C::AssignPoolCourt { pool_id, court_id } => {
                 if self.phase != Phase::Draft && self.phase != Phase::PoolPhase {
-                    return Err(E::CannotAssign("seulement en préparation ou en phase de poules"));
+                    return Err(E::CannotAssign(
+                        "seulement en préparation ou en phase de poules",
+                    ));
                 }
                 if !self.pools.iter().any(|p| p.id == pool_id) {
                     return Err(E::CannotAssign("poule inconnue"));
@@ -261,8 +263,7 @@ impl Aggregate for Tournament {
             TournamentEvent::PoolsGenerated { pools } => {
                 // Regenerating pools drops pins for pools that no longer exist,
                 // so stale pool→court assignments never linger.
-                let ids: std::collections::HashSet<PoolId> =
-                    pools.iter().map(|p| p.id).collect();
+                let ids: std::collections::HashSet<PoolId> = pools.iter().map(|p| p.id).collect();
                 self.pool_courts.retain(|(p, _)| ids.contains(p));
                 self.pools = pools;
             }

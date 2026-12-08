@@ -15,7 +15,6 @@ use domain::tournament::TournamentCommand;
 use crate::dto::*;
 use crate::error::ApiError;
 
-
 pub(crate) async fn start_bracket(
     State(app): State<Arc<App>>,
     Path(id): Path<Uuid>,
@@ -25,14 +24,12 @@ pub(crate) async fn start_bracket(
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
-
 pub(crate) async fn get_bracket(
     State(app): State<Arc<App>>,
     Path(id): Path<Uuid>,
 ) -> Result<Response, ApiError> {
     Ok(Json(app.bracket_view(TournamentId(id)).await?).into_response())
 }
-
 
 pub(crate) async fn generate_bracket(
     State(app): State<Arc<App>>,
@@ -45,7 +42,6 @@ pub(crate) async fn generate_bracket(
     Ok((StatusCode::CREATED, Json(CreatedResponse { created })).into_response())
 }
 
-
 pub(crate) async fn advance_bracket(
     State(app): State<Arc<App>>,
     Path(id): Path<Uuid>,
@@ -53,7 +49,6 @@ pub(crate) async fn advance_bracket(
     let created = app.advance_bracket(TournamentId(id)).await?;
     Ok(Json(CreatedResponse { created }).into_response())
 }
-
 
 pub(crate) async fn reset_bracket(
     State(app): State<Arc<App>>,
@@ -63,7 +58,6 @@ pub(crate) async fn reset_bracket(
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
-
 pub(crate) async fn set_bracket_format(
     State(app): State<Arc<App>>,
     Path(id): Path<Uuid>,
@@ -71,12 +65,13 @@ pub(crate) async fn set_bracket_format(
 ) -> Result<Response, ApiError> {
     app.tournament(
         TournamentId(id),
-        TournamentCommand::SetBracketFormat { format: body.format },
+        TournamentCommand::SetBracketFormat {
+            format: body.format,
+        },
     )
     .await?;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
-
 
 pub(crate) async fn set_bracket_round_format(
     State(app): State<Arc<App>>,
@@ -85,10 +80,11 @@ pub(crate) async fn set_bracket_round_format(
 ) -> Result<Response, ApiError> {
     app.tournament(
         TournamentId(id),
-        TournamentCommand::SetBracketRoundFormat { round_size: body.round_size, format: body.format },
+        TournamentCommand::SetBracketRoundFormat {
+            round_size: body.round_size,
+            format: body.format,
+        },
     )
     .await?;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
-
-

@@ -15,7 +15,6 @@ use domain::tournament::TournamentCommand;
 use crate::dto::*;
 use crate::error::ApiError;
 
-
 pub(crate) async fn register_team(
     State(app): State<Arc<App>>,
     Path(id): Path<Uuid>,
@@ -34,7 +33,6 @@ pub(crate) async fn register_team(
     .await?;
     Ok((StatusCode::CREATED, Json(IdResponse { id: team_id.0 })).into_response())
 }
-
 
 pub(crate) async fn import_teams(
     State(app): State<Arc<App>>,
@@ -62,7 +60,6 @@ pub(crate) async fn import_teams(
     Ok((StatusCode::CREATED, Json(ImportResult { created })).into_response())
 }
 
-
 /// Correct a team's name/players. Allowed in any phase (display-only change).
 pub(crate) async fn edit_team(
     State(app): State<Arc<App>>,
@@ -81,7 +78,6 @@ pub(crate) async fn edit_team(
     .await?;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
-
 
 pub(crate) async fn remove_team(
     State(app): State<Arc<App>>,
@@ -106,5 +102,3 @@ pub(crate) async fn forfeit_team(
     app.forfeit_team(TournamentId(id), TeamId(team_id)).await?;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
-
-
