@@ -252,14 +252,74 @@ startMatch api matchId courtId =
     postEmpty api ("/matches/" ++ matchId ++ "/start") (E.object [ ( "court_id", E.string courtId ) ])
 
 
-recordSet : String -> String -> Int -> Int -> Cmd Msg
-recordSet api matchId a b =
-    postEmpty api ("/matches/" ++ matchId ++ "/sets") (E.object [ ( "a", E.int a ), ( "b", E.int b ) ])
+{-| Send a score; the server may hold it back until confirmed (HTTP 409). -}
+sendScore : String -> ScoreSubmission -> Cmd Msg
+sendScore api submission =
+    Http.post
+        { url = api ++ scorePath submission
+        , body = Http.jsonBody (scoreBody submission False)
+        , expect = Http.expectStringResponse (ScoreSent submission) scoreResponse
+        }
 
 
-rescore : String -> String -> Int -> Int -> Cmd Msg
-rescore api matchId a b =
-    postEmpty api ("/matches/" ++ matchId ++ "/rescore") (E.object [ ( "a", E.int a ), ( "b", E.int b ) ])
+{-| Re-send a score the operator confirmed. -}
+sendConfirmedScore : String -> ScoreSubmission -> Cmd Msg
+sendConfirmedScore api submission =
+    postEmpty api (scorePath submission) (scoreBody submission True)
+
+
+scorePath : ScoreSubmission -> String
+scorePath submission =
+    case submission.action of
+        LiveScore ->
+            "/matches/" ++ submission.matchId ++ "/sets"
+
+        ScoreCorrection ->
+            "/matches/" ++ submission.matchId ++ "/rescore"
+
+
+scoreBody : ScoreSubmission -> Bool -> E.Value
+scoreBody submission confirmed =
+    let
+        confirmationField =
+            case submission.action of
+                LiveScore ->
+                    "force"
+
+                ScoreCorrection ->
+                    "cascade"
+    in
+    E.object
+        [ ( "a", E.int submission.a )
+        , ( "b", E.int submission.b )
+        , ( confirmationField, E.bool confirmed )
+        ]
+
+
+scoreResponse : Http.Response String -> Result ScoreFailure ()
+scoreResponse response =
+    case response of
+        Http.GoodStatus_ _ _ ->
+            Ok ()
+
+        Http.BadStatus_ meta body ->
+            if meta.statusCode == 409 then
+                D.decodeString (D.field "error" D.string) body
+                    |> Result.withDefault body
+                    |> NeedsConfirmation
+                    |> Err
+
+            else
+                Err (ScoreFailed (Http.BadStatus meta.statusCode))
+
+        Http.BadUrl_ url ->
+            Err (ScoreFailed (Http.BadUrl url))
+
+        Http.Timeout_ ->
+            Err (ScoreFailed Http.Timeout)
+
+        Http.NetworkError_ ->
+            Err (ScoreFailed Http.NetworkError)
 
 
 resetMatch : String -> String -> Cmd Msg

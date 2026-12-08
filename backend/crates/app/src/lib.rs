@@ -446,4 +446,8 @@ pub enum AppError {
     /// Issuing a command failed.
     #[error("command failed: {0}")]
     Command(String),
+    /// The command is legal but destructive or unusual: the caller must
+    /// confirm it explicitly before it is carried out.
+    #[error("{0}")]
+    NeedsConfirmation(String),
 }

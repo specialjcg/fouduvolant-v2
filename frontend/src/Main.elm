@@ -509,7 +509,7 @@ update msg model =
                                     -- Clear the inputs so the next set (best-of-3)
                                     -- starts empty.
                                     ( mapSel (\x -> { x | scores = Dict.remove matchId x.scores }) model
-                                    , recordSet model.api matchId na nb
+                                    , sendScore model.api { action = LiveScore, matchId = matchId, a = na, b = nb }
                                     )
 
                                 _ ->
@@ -542,7 +542,7 @@ update msg model =
                             case ( parseScore a, parseScore b ) of
                                 ( Just na, Just nb ) ->
                                     ( mapSel (\x -> { x | editing = Nothing }) model
-                                    , rescore model.api matchId na nb
+                                    , sendScore model.api { action = ScoreCorrection, matchId = matchId, a = na, b = nb }
                                     )
 
                                 _ ->
@@ -579,6 +579,33 @@ update msg model =
                 model
             , Cmd.none
             )
+
+        ScoreSent _ (Ok ()) ->
+            ( model, refresh model )
+
+        ScoreSent submission (Err (NeedsConfirmation reason)) ->
+            ( mapSel (\s -> { s | confirmScore = Just { submission = submission, reason = reason } }) model
+            , Cmd.none
+            )
+
+        ScoreSent _ (Err (ScoreFailed e)) ->
+            ( { model | err = Just (httpErr e) }, refresh model )
+
+        ConfirmScore ->
+            withSel model
+                (\s ->
+                    case s.confirmScore of
+                        Just pending ->
+                            ( mapSel (\x -> { x | confirmScore = Nothing }) model
+                            , sendConfirmedScore model.api pending.submission
+                            )
+
+                        Nothing ->
+                            ( model, Cmd.none )
+                )
+
+        CancelScore ->
+            ( mapSel restoreHeldScore model, Cmd.none )
 
         Mutated (Ok _) ->
             ( model, refresh model )
@@ -622,12 +649,36 @@ mergeView wantStep prev v =
             , editing = Nothing
             , dragged = Nothing
             , confirmForfeit = Nothing
+            , confirmScore = Nothing
             , forfeitOpen = Nothing
             , scheduleSearch = ""
             , scheduleHideDone = False
             , teamEdit = Nothing
             , rests = Dict.empty
             }
+
+
+{-| Drop a held-back score and put it back in its inputs so the operator can
+fix the typo.
+-}
+restoreHeldScore : Sel -> Sel
+restoreHeldScore s =
+    case s.confirmScore of
+        Just { submission } ->
+            { s
+                | confirmScore = Nothing
+                , scores = Dict.insert submission.matchId ( String.fromInt submission.a, String.fromInt submission.b ) s.scores
+                , editing =
+                    case submission.action of
+                        LiveScore ->
+                            s.editing
+
+                        ScoreCorrection ->
+                            Just submission.matchId
+            }
+
+        Nothing ->
+            s
 
 
 mapSel : (Sel -> Sel) -> Model -> Model

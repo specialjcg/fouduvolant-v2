@@ -52,6 +52,7 @@ impl From<AppError> for ApiError {
         let status = match e {
             AppError::NotFound(_) => StatusCode::NOT_FOUND,
             AppError::Command(_) => StatusCode::UNPROCESSABLE_ENTITY,
+            AppError::NeedsConfirmation(_) => StatusCode::CONFLICT,
             _ => StatusCode::INTERNAL_SERVER_ERROR,
         };
         Self {

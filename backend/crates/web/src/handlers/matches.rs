@@ -60,18 +60,25 @@ pub(crate) async fn record_set(
     Path(id): Path<Uuid>,
     Json(body): Json<RecordSetBody>,
 ) -> Result<Response, ApiError> {
-    // Lenient on purpose: a BWF-valid score records normally, a non-BWF one is
-    // stored verbatim as a forced / partial score (flagged irregular).
-    app.submit_score(MatchId(id), body.a, body.b).await?;
+    if body.force {
+        app.submit_forced_score(MatchId(id), body.a, body.b).await?;
+    } else {
+        app.submit_score(MatchId(id), body.a, body.b).await?;
+    }
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
 pub(crate) async fn rescore(
     State(app): State<Arc<App>>,
     Path(id): Path<Uuid>,
-    Json(body): Json<RecordSetBody>,
+    Json(body): Json<RescoreBody>,
 ) -> Result<Response, ApiError> {
-    app.resubmit_score(MatchId(id), body.a, body.b).await?;
+    if body.cascade {
+        app.resubmit_score_cascading(MatchId(id), body.a, body.b)
+            .await?;
+    } else {
+        app.resubmit_score(MatchId(id), body.a, body.b).await?;
+    }
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 

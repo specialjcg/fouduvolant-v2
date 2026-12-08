@@ -5,11 +5,11 @@ use std::collections::{HashMap, HashSet};
 
 use cqrs_es::AggregateError;
 use domain::bracket::{
-    build_bracket, reseed_pool_separation, BracketCommand, BracketError, BracketKind, BracketNode,
+    build_bracket, spread_pools, BracketCommand, BracketError, BracketKind, BracketNode, Entrant,
 };
 use domain::ids::{MatchId, TeamId, TournamentId};
 use domain::matches::MatchCommand;
-use domain::scheduling::MatchView;
+use domain::scheduling::{MatchView, SchedStatus};
 use domain::score::MatchFormat;
 
 use crate::infrastructure::EventStore;
@@ -34,10 +34,8 @@ impl App {
         let standings = self.standings(tournament_id).await?;
         let mut main: Vec<(u32, usize, TeamId)> = Vec::new();
         let mut cons: Vec<ConsEntry> = Vec::new();
-        let mut pool_of: HashMap<TeamId, usize> = HashMap::new();
         for (pool_idx, ps) in standings.iter().enumerate() {
             for row in &ps.rows {
-                pool_of.insert(row.team, pool_idx + 1);
                 if (row.rank as usize) <= per_pool {
                     main.push((row.rank, pool_idx, row.team));
                 } else {
@@ -51,12 +49,20 @@ impl App {
         // Rank-major ordering keeps pools apart in the seeding.
         main.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
         cons.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
-        let mut main_seeds: Vec<TeamId> = main.into_iter().map(|(_, _, t)| t).collect();
-        let mut consolation_seeds: Vec<TeamId> =
-            cons.into_iter().map(|(_, _, t, _, _)| t).collect();
-        // Avoid first-round same-pool matchups where possible.
-        reseed_pool_separation(&mut main_seeds, &pool_of);
-        reseed_pool_separation(&mut consolation_seeds, &pool_of);
+        let entrant = |rank: u32, pool_idx: usize, team: TeamId| Entrant {
+            team,
+            tier: rank,
+            pool: pool_idx + 1,
+        };
+        let main_entrants: Vec<Entrant> =
+            main.into_iter().map(|(r, p, t)| entrant(r, p, t)).collect();
+        let cons_entrants: Vec<Entrant> = cons
+            .into_iter()
+            .map(|(r, p, t, _, _)| entrant(r, p, t))
+            .collect();
+        // Same-pool teams meet as late as the draw allows.
+        let main_seeds = spread_pools(&main_entrants);
+        let consolation_seeds = spread_pools(&cons_entrants);
 
         if main_seeds.len() < 2 {
             return Err(AppError::Command(
@@ -104,11 +110,73 @@ impl App {
     }
 
     /// Schedule every bracket match whose teams are now known and not yet
-    /// scheduled. Pull-based, idempotent — safe to call after each result.
+    /// scheduled, conceding at once any match a forfeited team is drawn into
+    /// (which may in turn make further matches known). Pull-based, idempotent —
+    /// safe to call after each result.
     ///
     /// # Errors
     /// Returns [`AppError`] on a store or command failure.
     pub async fn advance_bracket(
+        &self,
+        tournament_id: TournamentId,
+    ) -> Result<Vec<MatchId>, AppError> {
+        let mut created = Vec::new();
+        loop {
+            created.extend(self.schedule_known_bracket_matches(tournament_id).await?);
+            if !self
+                .concede_forfeited_bracket_matches(tournament_id)
+                .await?
+            {
+                return Ok(created);
+            }
+        }
+    }
+
+    /// Concede every unfinished bracket match involving a forfeited team to
+    /// its opponent. Returns whether anything was conceded.
+    async fn concede_forfeited_bracket_matches(
+        &self,
+        tournament_id: TournamentId,
+    ) -> Result<bool, AppError> {
+        let Some(view) = self.tournament_view(tournament_id).await? else {
+            return Ok(false);
+        };
+        let forfeited: HashSet<TeamId> = view
+            .teams
+            .iter()
+            .filter(|t| t.forfeited)
+            .map(|t| t.id)
+            .collect();
+        if forfeited.is_empty() {
+            return Ok(false);
+        }
+        let walkovers: Vec<(MatchId, TeamId)> = self
+            .match_projection()
+            .await?
+            .views()
+            .into_iter()
+            .filter(|v| {
+                v.tournament == tournament_id && v.pool.is_none() && v.status != SchedStatus::Done
+            })
+            .filter_map(|v| {
+                if forfeited.contains(&v.team_a) {
+                    Some((v.id, v.team_b))
+                } else if forfeited.contains(&v.team_b) {
+                    Some((v.id, v.team_a))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        for &(match_id, winner) in &walkovers {
+            self.match_cmd(match_id, MatchCommand::Concede { winner })
+                .await
+                .map_err(|e| AppError::Command(e.to_string()))?;
+        }
+        Ok(!walkovers.is_empty())
+    }
+
+    async fn schedule_known_bracket_matches(
         &self,
         tournament_id: TournamentId,
     ) -> Result<Vec<MatchId>, AppError> {
@@ -248,36 +316,56 @@ impl App {
         let Some((main_seeds, consolation_seeds)) = self.bracket_seeds(tournament_id).await? else {
             return Ok(());
         };
-        let unordered = |x: TeamId, y: TeamId| if x <= y { (x, y) } else { (y, x) };
+        let bracket_matches = self.bracket_matches(tournament_id).await?;
+        let results = bracket_results(&bracket_matches, None);
+        for stale in stale_matches(&main_seeds, &consolation_seeds, &bracket_matches, &results) {
+            self.delete_match(stale.id).await?;
+        }
+        self.advance_bracket(tournament_id).await?;
+        Ok(())
+    }
 
-        let bracket_matches: Vec<MatchView> = self
+    /// How many started or finished bracket matches would be wiped if
+    /// `match_id` were re-scored `a`-`b` (higher side wins). `0` for a pool
+    /// match or a correction that keeps the same winner.
+    pub(crate) async fn played_matches_invalidated_by(
+        &self,
+        match_id: MatchId,
+        a: u8,
+        b: u8,
+    ) -> Result<usize, AppError> {
+        let projection = self.match_projection().await?;
+        let Some(target) = projection.get(match_id) else {
+            return Ok(0);
+        };
+        let new_winner = if a > b { target.team_a } else { target.team_b };
+        if target.pool.is_some() || a == b || target.winner == Some(new_winner) {
+            return Ok(0);
+        }
+        let Some((main_seeds, consolation_seeds)) = self.bracket_seeds(target.tournament).await?
+        else {
+            return Ok(0);
+        };
+        let bracket_matches = self.bracket_matches(target.tournament).await?;
+        let results = bracket_results(&bracket_matches, Some((match_id, new_winner)));
+        Ok(
+            stale_matches(&main_seeds, &consolation_seeds, &bracket_matches, &results)
+                .filter(|v| v.status != SchedStatus::Pending)
+                .count(),
+        )
+    }
+
+    async fn bracket_matches(
+        &self,
+        tournament_id: TournamentId,
+    ) -> Result<Vec<MatchView>, AppError> {
+        Ok(self
             .match_projection()
             .await?
             .views()
             .into_iter()
             .filter(|v| v.tournament == tournament_id && v.pool.is_none())
-            .collect();
-        let results: Vec<(TeamId, TeamId, TeamId)> = bracket_matches
-            .iter()
-            .filter_map(|v| v.winner.map(|w| (v.team_a, v.team_b, w)))
-            .collect();
-
-        let valid: HashSet<(TeamId, TeamId)> =
-            build_bracket(&main_seeds, &consolation_seeds, &results)
-                .into_iter()
-                .filter_map(|n| match (n.team_a, n.team_b) {
-                    (Some(x), Some(y)) => Some(unordered(x, y)),
-                    _ => None,
-                })
-                .collect();
-
-        for v in &bracket_matches {
-            if !valid.contains(&unordered(v.team_a, v.team_b)) {
-                self.delete_match(v.id).await?;
-            }
-        }
-        self.advance_bracket(tournament_id).await?;
-        Ok(())
+            .collect())
     }
 
     /// The bracket tree (main + consolation) with team names resolved.
@@ -379,6 +467,45 @@ type ConsEntry = (u32, usize, TeamId, u32, i32);
 /// wins, then better points diff; pool index last for determinism (never
 /// tied — one team per (pool, rank)). `total` only ever ADDS teams: when it
 /// is at or below the top-N count it is a no-op, never a truncation.
+/// Decided bracket results, with `overridden` (a match and its new winner)
+/// replacing what the store holds.
+fn bracket_results(
+    bracket_matches: &[MatchView],
+    overridden: Option<(MatchId, TeamId)>,
+) -> Vec<(TeamId, TeamId, TeamId)> {
+    bracket_matches
+        .iter()
+        .filter_map(|v| {
+            let winner = match overridden {
+                Some((id, winner)) if id == v.id => Some(winner),
+                _ => v.winner,
+            };
+            winner.map(|w| (v.team_a, v.team_b, w))
+        })
+        .collect()
+}
+
+/// Bracket matches whose pairing no longer appears in the tree rebuilt from
+/// `results`.
+fn stale_matches<'m>(
+    main_seeds: &[TeamId],
+    consolation_seeds: &[TeamId],
+    bracket_matches: &'m [MatchView],
+    results: &[(TeamId, TeamId, TeamId)],
+) -> impl Iterator<Item = &'m MatchView> {
+    let unordered = |x: TeamId, y: TeamId| if x <= y { (x, y) } else { (y, x) };
+    let valid: HashSet<(TeamId, TeamId)> = build_bracket(main_seeds, consolation_seeds, results)
+        .into_iter()
+        .filter_map(|n| match (n.team_a, n.team_b) {
+            (Some(x), Some(y)) => Some(unordered(x, y)),
+            _ => None,
+        })
+        .collect();
+    bracket_matches
+        .iter()
+        .filter(move |v| !valid.contains(&unordered(v.team_a, v.team_b)))
+}
+
 fn promote_best_remaining(
     main: &mut Vec<(u32, usize, TeamId)>,
     cons: &mut Vec<ConsEntry>,

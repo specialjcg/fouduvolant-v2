@@ -18,9 +18,11 @@ pub(crate) use serde::{Deserialize, Serialize};
 pub(crate) use crate::ids::TeamId;
 
 mod aggregate;
+mod separation;
 mod tree;
 
 pub use aggregate::*;
+pub use separation::*;
 pub use tree::*;
 
 #[cfg(test)]

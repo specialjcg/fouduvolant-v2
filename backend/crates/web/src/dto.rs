@@ -71,6 +71,18 @@ pub(crate) struct StartMatch {
 pub(crate) struct RecordSetBody {
     pub(crate) a: u8,
     pub(crate) b: u8,
+    /// The operator confirmed a non-BWF score.
+    #[serde(default)]
+    pub(crate) force: bool,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct RescoreBody {
+    pub(crate) a: u8,
+    pub(crate) b: u8,
+    /// The operator confirmed wiping played downstream bracket matches.
+    #[serde(default)]
+    pub(crate) cascade: bool,
 }
 
 #[derive(Deserialize)]

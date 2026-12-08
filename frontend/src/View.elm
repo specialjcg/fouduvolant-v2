@@ -12,6 +12,7 @@ import View.List exposing (viewList)
 import View.Pools exposing (viewPools)
 import View.Public exposing (viewPublic)
 import View.Schedule exposing (viewSchedule)
+import View.ScoreConfirm exposing (scoreConfirmModal)
 import View.Standings exposing (viewStandings)
 import View.Teams exposing (viewTeams)
 
@@ -63,7 +64,10 @@ viewAdmin model =
                     text ""
             , case model.sel of
                 Just s ->
-                    viewTournament model.showPast model.now model.zone s
+                    div []
+                        [ viewTournament model.showPast model.now model.zone s
+                        , scoreConfirmModal s
+                        ]
 
                 Nothing ->
                     viewList model

@@ -199,24 +199,137 @@ fn no_consolation_when_everyone_qualifies() {
     assert!(nodes.iter().all(|n| n.kind == BracketKind::Main));
 }
 
+/// Play the draw out with `first` and `second` always winning, and report
+/// the round where they face each other.
+fn simulated_meeting(field: usize, first: usize, second: usize) -> u8 {
+    let seeds: Vec<TeamId> = (1..=field as u128).map(team).collect();
+    let (x, y) = (seeds[first], seeds[second]);
+    let holds = |node: &BracketNode, t: TeamId| node.team_a == Some(t) || node.team_b == Some(t);
+    let mut results: Vec<Result3> = Vec::new();
+    loop {
+        let nodes = build_bracket(&seeds, &[], &results);
+        if let Some(node) = nodes
+            .iter()
+            .find(|node| node.round != THIRD_PLACE_ROUND && holds(node, x) && holds(node, y))
+        {
+            return node.round;
+        }
+        let playable: Vec<&BracketNode> = nodes
+            .iter()
+            .filter(|node| node.round != THIRD_PLACE_ROUND && node.is_playable())
+            .collect();
+        assert!(
+            !playable.is_empty(),
+            "draw finished before {first} met {second}"
+        );
+        for node in playable {
+            let (a, b) = (node.team_a.unwrap(), node.team_b.unwrap());
+            let winner = if b == x || b == y { b } else { a };
+            results.push((a, b, winner));
+        }
+    }
+}
+
 #[test]
-fn reseed_breaks_same_pool_first_round_pairs() {
-    use std::collections::HashMap;
-    // Seeds [a,b,c,d]; (i,n-1-i) pairs (a,d) and (b,c). a&d in pool 1, b&c
-    // in pool 2 → both pairs same-pool. Reseed must separate them.
-    let (a, b, c, d) = (team(1), team(2), team(3), team(4));
-    let mut seeds = vec![a, b, c, d];
-    let pools: HashMap<TeamId, usize> = [(a, 1), (d, 1), (b, 2), (c, 2)].into_iter().collect();
-    reseed_pool_separation(&mut seeds, &pools);
-    let pool = |t: TeamId| pools[&t];
-    let n = seeds.len();
-    for i in 0..n / 2 {
-        assert_ne!(
-            pool(seeds[i]),
-            pool(seeds[n - 1 - i]),
-            "pair {i} still same-pool"
+fn meeting_round_matches_the_played_out_draw() {
+    for field in 2..=20 {
+        for first in 0..field {
+            for second in first + 1..field {
+                assert_eq!(
+                    meeting_round(field, first, second),
+                    simulated_meeting(field, first, second),
+                    "field {field}, seeds {first} and {second}"
+                );
+            }
+        }
+    }
+}
+
+/// Pool standings as seeded entrants: rank-major, pools in order.
+fn pool_entrants(pools: usize, per_pool: u32) -> Vec<Entrant> {
+    (1..=per_pool)
+        .flat_map(|rank| {
+            (1..=pools).map(move |pool| Entrant {
+                team: team((pool * 100) as u128 + u128::from(rank)),
+                tier: rank,
+                pool,
+            })
+        })
+        .collect()
+}
+
+fn earliest_same_pool_meeting(entrants: &[Entrant], order: &[TeamId]) -> Option<u8> {
+    let pool_of = |t: TeamId| entrants.iter().find(|e| e.team == t).map(|e| e.pool);
+    (0..order.len())
+        .flat_map(|first| (first + 1..order.len()).map(move |second| (first, second)))
+        .filter(|&(first, second)| pool_of(order[first]) == pool_of(order[second]))
+        .map(|(first, second)| meeting_round(order.len(), first, second))
+        .min()
+}
+
+#[test]
+fn pool_winner_and_runner_up_only_meet_in_the_final() {
+    for pools in 1..=8 {
+        let entrants = pool_entrants(pools, 2);
+
+        let order = spread_pools(&entrants);
+
+        let final_round = bracket_size(order.len()).trailing_zeros() as u8;
+        assert_eq!(
+            earliest_same_pool_meeting(&entrants, &order),
+            Some(final_round),
+            "{pools} pools: same-pool teams meet before the final"
         );
     }
+}
+
+#[test]
+fn three_per_pool_never_meet_in_their_first_match() {
+    // Two pools of three fill both halves with only two pools: a clash is
+    // unavoidable there, so the guarantee starts at three pools.
+    for pools in 3..=8 {
+        let entrants = pool_entrants(pools, 3);
+
+        let order = spread_pools(&entrants);
+
+        let earliest = earliest_same_pool_meeting(&entrants, &order).unwrap();
+        assert!(
+            earliest >= 2,
+            "{pools} pools: same-pool teams meet in round {earliest}"
+        );
+    }
+}
+
+#[test]
+fn spreading_only_trades_places_within_a_tier() {
+    for pools in 1..=8 {
+        for per_pool in 1..=4 {
+            let entrants = pool_entrants(pools, per_pool);
+
+            let order = spread_pools(&entrants);
+
+            let tier_of = |t: TeamId| entrants.iter().find(|e| e.team == t).unwrap().tier;
+            let tiers: Vec<u32> = order.iter().map(|&t| tier_of(t)).collect();
+            let expected: Vec<u32> = entrants.iter().map(|e| e.tier).collect();
+            assert_eq!(tiers, expected, "{pools} pools x {per_pool}");
+        }
+    }
+}
+
+#[test]
+fn spreading_keeps_the_order_without_pool_clashes() {
+    let entrants: Vec<Entrant> = (1..=6)
+        .map(|n| Entrant {
+            team: team(n),
+            tier: 1,
+            pool: 0,
+        })
+        .collect();
+
+    let order = spread_pools(&entrants);
+
+    let expected: Vec<TeamId> = entrants.iter().map(|e| e.team).collect();
+    assert_eq!(order, expected);
 }
 
 #[tokio::test]

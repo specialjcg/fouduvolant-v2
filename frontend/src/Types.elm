@@ -46,12 +46,41 @@ type alias Sel =
     , editing : Maybe String
     , dragged : Maybe String
     , confirmForfeit : Maybe String
+    , confirmScore : Maybe PendingScore
     , forfeitOpen : Maybe String
     , scheduleSearch : String
     , scheduleHideDone : Bool
     , teamEdit : Maybe TeamEditDraft
     , rests : Dict String Int
     }
+
+
+{-| Which score endpoint a submission targets: live entry or correction. -}
+type ScoreAction
+    = LiveScore
+    | ScoreCorrection
+
+
+{-| A score sent to the server, live or as a correction. -}
+type alias ScoreSubmission =
+    { action : ScoreAction
+    , matchId : String
+    , a : Int
+    , b : Int
+    }
+
+
+{-| A score the server held back until the operator confirms it, with why. -}
+type alias PendingScore =
+    { submission : ScoreSubmission
+    , reason : String
+    }
+
+
+{-| Why a score submission did not go through. -}
+type ScoreFailure
+    = NeedsConfirmation String
+    | ScoreFailed Http.Error
 
 
 {-| In-progress edit of a team's name/players (inline form in the team list). -}
@@ -246,6 +275,9 @@ type Msg
     | SetTeamEdit TeamEditDraft
     | CancelTeamEdit
     | SaveTeamEdit
+    | ScoreSent ScoreSubmission (Result ScoreFailure ())
+    | ConfirmScore
+    | CancelScore
     | Mutated (Result Http.Error ())
     | Tick Time.Posix
     | GotZone Time.Zone

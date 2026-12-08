@@ -13,7 +13,7 @@ use domain::scheduling::SchedStatus;
 use domain::score::MatchFormat;
 use domain::tournament::{Pool, TournamentCommand};
 
-use app::App;
+use app::{App, AppError};
 
 fn database_url() -> String {
     std::env::var("DATABASE_URL").expect("set DATABASE_URL to a running PostgreSQL instance")
@@ -1603,7 +1603,9 @@ async fn partial_score_is_recorded_and_flagged_irregular() {
     app.start_match(m2, court2).await.expect("m2 starts");
 
     // 15-10 is not a valid BWF set, but the operator records it on purpose.
-    app.submit_score(m1, 15, 10).await.expect("partial score");
+    app.submit_forced_score(m1, 15, 10)
+        .await
+        .expect("partial score");
     // 21-12 is valid: it must NOT be flagged.
     app.submit_score(m2, 21, 12).await.expect("regular score");
 
@@ -1634,7 +1636,7 @@ async fn partial_score_is_recorded_and_flagged_irregular() {
     .expect("schedule m3");
     app.start_match(m3, court1).await.expect("m3 starts");
     assert!(
-        app.submit_score(m3, 12, 12).await.is_err(),
+        app.submit_forced_score(m3, 12, 12).await.is_err(),
         "a tie is rejected"
     );
 }
@@ -1904,4 +1906,312 @@ async fn forecast_eta_skips_finished_matches() {
     };
     assert_eq!(eta_of(m2), (SchedStatus::Playing, 0));
     assert_eq!(eta_of(m3), (SchedStatus::Pending, 15));
+}
+
+/// Two pools of three, pool phase played: in each pool `t[0]` beats both and
+/// `t[1]` beats `t[2]`, so ranks are 1/2/3.
+struct TwoPools {
+    t_id: TournamentId,
+    p1: [TeamId; 3],
+    court: CourtId,
+}
+
+async fn two_pools_played(app: &App, format: MatchFormat) -> TwoPools {
+    let t_id = TournamentId::new();
+    app.tournament(
+        t_id,
+        TournamentCommand::Create {
+            tournament_id: t_id,
+            name: "TwoPools".into(),
+            pool_format: MatchFormat::BestOf1,
+            bracket_format: format,
+        },
+    )
+    .await
+    .expect("create");
+    let p1 = [TeamId::new(), TeamId::new(), TeamId::new()];
+    let p2 = [TeamId::new(), TeamId::new(), TeamId::new()];
+    for (i, id) in p1.iter().chain(p2.iter()).enumerate() {
+        app.tournament(
+            t_id,
+            TournamentCommand::RegisterTeam {
+                team_id: *id,
+                name: format!("T{i}"),
+                player1: String::new(),
+                player2: String::new(),
+            },
+        )
+        .await
+        .expect("register");
+    }
+    let (pool1, pool2) = (PoolId::new(), PoolId::new());
+    app.tournament(
+        t_id,
+        TournamentCommand::GeneratePools {
+            pools: vec![
+                Pool {
+                    id: pool1,
+                    name: "P1".into(),
+                    teams: p1.to_vec(),
+                },
+                Pool {
+                    id: pool2,
+                    name: "P2".into(),
+                    teams: p2.to_vec(),
+                },
+            ],
+        },
+    )
+    .await
+    .expect("pools");
+    let court = CourtId::new();
+    app.tournament(
+        t_id,
+        TournamentCommand::ConfigureCourts {
+            courts: vec![court],
+        },
+    )
+    .await
+    .expect("courts");
+    app.tournament(t_id, TournamentCommand::StartPoolPhase)
+        .await
+        .expect("start pools");
+    for (pool_teams, pool) in [(p1, pool1), (p2, pool2)] {
+        for (winner, loser) in [(0, 1), (0, 2), (1, 2)] {
+            let m = MatchId::new();
+            app.match_cmd(
+                m,
+                MatchCommand::Schedule {
+                    match_id: m,
+                    tournament_id: t_id,
+                    format: MatchFormat::BestOf1,
+                    team_a: pool_teams[winner],
+                    team_b: pool_teams[loser],
+                    pool_id: Some(pool),
+                },
+            )
+            .await
+            .expect("schedule");
+            app.match_cmd(m, MatchCommand::Start { court_id: court })
+                .await
+                .expect("start");
+            app.record_set(m, 21, 0).await.expect("record");
+        }
+    }
+    TwoPools { t_id, p1, court }
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn forfeited_team_concedes_its_bracket_matches_as_they_are_drawn() {
+    let app = App::connect(&database_url()).await;
+    app.run_migrations().await.expect("migrations");
+    let fx = two_pools_played(&app, MatchFormat::BestOf1).await;
+    app.forfeit_team(fx.t_id, fx.p1[0]).await.expect("forfeit");
+
+    app.generate_bracket(fx.t_id, 2, None).await.expect("draw");
+
+    let board = app.board(fx.t_id).await.expect("board");
+    let forfeited: Vec<_> = board
+        .matches
+        .iter()
+        .filter(|m| m.pool.is_none() && (m.team_a == fx.p1[0] || m.team_b == fx.p1[0]))
+        .collect();
+    assert_eq!(
+        forfeited.len(),
+        1,
+        "the forfeited team's semifinal is drawn"
+    );
+    assert_eq!(
+        forfeited[0].status,
+        SchedStatus::Done,
+        "and conceded at once"
+    );
+    assert_ne!(forfeited[0].winner, Some(fx.p1[0]), "to the opponent");
+}
+
+async fn live_semifinal(app: &App, fx: &TwoPools) -> MatchId {
+    app.generate_bracket(fx.t_id, 2, None).await.expect("draw");
+    let semi = app
+        .board(fx.t_id)
+        .await
+        .expect("board")
+        .matches
+        .iter()
+        .find(|m| m.pool.is_none() && m.status == SchedStatus::Pending)
+        .expect("a pending semifinal")
+        .id;
+    app.start_match(semi, fx.court).await.expect("start semi");
+    semi
+}
+
+async fn status_of(app: &App, fx: &TwoPools, id: MatchId) -> SchedStatus {
+    app.board(fx.t_id)
+        .await
+        .expect("board")
+        .matches
+        .iter()
+        .find(|m| m.id == id)
+        .expect("match on board")
+        .status
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn out_of_rules_score_asks_for_confirmation_and_keeps_the_match_live() {
+    let app = App::connect(&database_url()).await;
+    app.run_migrations().await.expect("migrations");
+    let fx = two_pools_played(&app, MatchFormat::BestOf3).await;
+    let semi = live_semifinal(&app, &fx).await;
+
+    let outcome = app.submit_score(semi, 21, 20).await;
+
+    assert!(
+        matches!(outcome, Err(AppError::NeedsConfirmation(_))),
+        "got {outcome:?}"
+    );
+    assert_eq!(status_of(&app, &fx, semi).await, SchedStatus::Playing);
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn confirmed_out_of_rules_score_ends_the_match() {
+    let app = App::connect(&database_url()).await;
+    app.run_migrations().await.expect("migrations");
+    let fx = two_pools_played(&app, MatchFormat::BestOf3).await;
+    let semi = live_semifinal(&app, &fx).await;
+
+    app.submit_forced_score(semi, 15, 3)
+        .await
+        .expect("forced score");
+
+    assert_eq!(status_of(&app, &fx, semi).await, SchedStatus::Done);
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn forced_score_cannot_overwrite_a_finished_match() {
+    let app = App::connect(&database_url()).await;
+    app.run_migrations().await.expect("migrations");
+    let fx = two_pools_played(&app, MatchFormat::BestOf1).await;
+    let semi = live_semifinal(&app, &fx).await;
+    app.submit_score(semi, 21, 5).await.expect("regular score");
+
+    let outcome = app.submit_forced_score(semi, 3, 15).await;
+
+    assert!(
+        outcome.is_err(),
+        "a finished match is corrected, not re-entered"
+    );
+}
+
+/// Start and win (side A, 21-0) every pending bracket match, round after round,
+/// until `rounds` rounds have been played.
+async fn play_bracket_rounds(app: &App, fx: &TwoPools, rounds: usize) {
+    for _ in 0..rounds {
+        let pending: Vec<MatchId> = app
+            .board(fx.t_id)
+            .await
+            .expect("board")
+            .matches
+            .iter()
+            .filter(|m| m.pool.is_none() && m.status == SchedStatus::Pending)
+            .map(|m| m.id)
+            .collect();
+        for id in pending {
+            app.start_match(id, fx.court).await.expect("start");
+            app.submit_score(id, 21, 0).await.expect("score");
+        }
+    }
+}
+
+async fn main_match(app: &App, fx: &TwoPools, round: u8) -> Option<MatchId> {
+    app.bracket_view(fx.t_id)
+        .await
+        .expect("bracket")
+        .iter()
+        .find(|n| n.kind == BracketKind::Main && n.round == round)
+        .and_then(|n| n.match_id)
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn flipping_a_semifinal_after_the_final_was_played_asks_for_confirmation() {
+    let app = App::connect(&database_url()).await;
+    app.run_migrations().await.expect("migrations");
+    let fx = two_pools_played(&app, MatchFormat::BestOf1).await;
+    app.generate_bracket(fx.t_id, 2, None).await.expect("draw");
+    play_bracket_rounds(&app, &fx, 2).await;
+    let semi = main_match(&app, &fx, 1).await.expect("semi");
+    let final_match = main_match(&app, &fx, 2).await.expect("final");
+
+    let outcome = app.resubmit_score(semi, 5, 21).await;
+
+    assert!(
+        matches!(outcome, Err(AppError::NeedsConfirmation(_))),
+        "got {outcome:?}"
+    );
+    assert_eq!(
+        main_match(&app, &fx, 2).await,
+        Some(final_match),
+        "final kept"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn confirmed_flip_replaces_the_played_final() {
+    let app = App::connect(&database_url()).await;
+    app.run_migrations().await.expect("migrations");
+    let fx = two_pools_played(&app, MatchFormat::BestOf1).await;
+    app.generate_bracket(fx.t_id, 2, None).await.expect("draw");
+    play_bracket_rounds(&app, &fx, 2).await;
+    let semi = main_match(&app, &fx, 1).await.expect("semi");
+    let final_match = main_match(&app, &fx, 2).await.expect("final");
+
+    app.resubmit_score_cascading(semi, 5, 21)
+        .await
+        .expect("confirmed flip");
+
+    let replayed = main_match(&app, &fx, 2)
+        .await
+        .expect("a new final is drawn");
+    assert_ne!(replayed, final_match);
+    assert_eq!(status_of(&app, &fx, replayed).await, SchedStatus::Pending);
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn flipping_a_semifinal_before_the_final_starts_needs_no_confirmation() {
+    let app = App::connect(&database_url()).await;
+    app.run_migrations().await.expect("migrations");
+    let fx = two_pools_played(&app, MatchFormat::BestOf1).await;
+    app.generate_bracket(fx.t_id, 2, None).await.expect("draw");
+    play_bracket_rounds(&app, &fx, 1).await;
+    let semi = main_match(&app, &fx, 1).await.expect("semi");
+
+    app.resubmit_score(semi, 5, 21).await.expect("flip");
+
+    let final_match = main_match(&app, &fx, 2).await.expect("final redrawn");
+    assert_eq!(
+        status_of(&app, &fx, final_match).await,
+        SchedStatus::Pending
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn forced_correction_also_redraws_the_downstream_bracket() {
+    let app = App::connect(&database_url()).await;
+    app.run_migrations().await.expect("migrations");
+    let fx = two_pools_played(&app, MatchFormat::BestOf1).await;
+    app.generate_bracket(fx.t_id, 2, None).await.expect("draw");
+    play_bracket_rounds(&app, &fx, 1).await;
+    let semi = main_match(&app, &fx, 1).await.expect("semi");
+    let stale_final = main_match(&app, &fx, 2).await.expect("final");
+
+    app.resubmit_score(semi, 3, 15).await.expect("forced flip");
+
+    let final_match = main_match(&app, &fx, 2).await.expect("final redrawn");
+    assert_ne!(final_match, stale_final, "the stale final is replaced");
 }

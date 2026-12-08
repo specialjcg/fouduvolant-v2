@@ -3,7 +3,7 @@
 
 use domain::ids::{CourtId, MatchId, TeamId, TournamentId};
 use domain::matches::MatchCommand;
-use domain::scheduling::{plan, SchedStatus};
+use domain::scheduling::{SchedStatus, plan};
 use domain::score::SetScore;
 use domain::tournament::TournamentCommand;
 
@@ -217,30 +217,94 @@ impl App {
     }
 
     /// Record a live score from the board: a BWF-valid score follows the normal
-    /// set-recording path; an invalid one is stored verbatim as a forced /
-    /// partial score (the match is flagged irregular). A tie is rejected.
+    /// set-recording path. A non-BWF one is most likely a typo, so it is refused
+    /// with [`AppError::NeedsConfirmation`]; once confirmed, it goes through
+    /// [`App::submit_forced_score`].
     ///
     /// # Errors
-    /// Returns [`AppError`] on a tie, or on a command / store failure.
+    /// Returns [`AppError::NeedsConfirmation`] on a non-BWF score, or
+    /// [`AppError`] on a command / store failure.
     pub async fn submit_score(&self, match_id: MatchId, a: u8, b: u8) -> Result<(), AppError> {
-        if SetScore::new(a, b).is_ok() {
-            self.record_set(match_id, a, b).await
-        } else {
-            self.force_score(match_id, a, b).await
+        if SetScore::new(a, b).is_err() {
+            return Err(AppError::NeedsConfirmation(
+                "hors règles BWF ; le forcer termine le match (abandon ou score partiel)".into(),
+            ));
         }
+        self.record_set(match_id, a, b).await
     }
 
-    /// Correct a completed/live score: a BWF-valid score is a normal rescore; an
-    /// invalid one is stored verbatim as a forced / partial score.
+    /// Record a confirmed score as-is on a live match: a BWF-valid score is a
+    /// normal set, an invalid one ends the match as a forced / partial score
+    /// (flagged irregular). A finished match is corrected, never re-entered.
+    ///
+    /// # Errors
+    /// Returns [`AppError`] if the match is already finished, on a tie, or on a
+    /// command / store failure.
+    pub async fn submit_forced_score(
+        &self,
+        match_id: MatchId,
+        a: u8,
+        b: u8,
+    ) -> Result<(), AppError> {
+        if SetScore::new(a, b).is_ok() {
+            return self.record_set(match_id, a, b).await;
+        }
+        let projection = self.match_projection().await?;
+        let view = projection
+            .get(match_id)
+            .ok_or(AppError::NotFound("match"))?;
+        if view.status == SchedStatus::Done {
+            return Err(AppError::Command(
+                "match terminé : utiliser la correction du score".into(),
+            ));
+        }
+        self.force_score(match_id, a, b).await
+    }
+
+    /// Correct a completed/live score. When the correction changes a bracket
+    /// winner and started or finished matches downstream would be wiped, it is
+    /// refused with [`AppError::NeedsConfirmation`]; once confirmed, it goes
+    /// through [`App::resubmit_score_cascading`].
+    ///
+    /// # Errors
+    /// Returns [`AppError::NeedsConfirmation`] when played matches would be
+    /// lost, or [`AppError`] on a tie or a command / store failure.
+    pub async fn resubmit_score(&self, match_id: MatchId, a: u8, b: u8) -> Result<(), AppError> {
+        let wiped = self.played_matches_invalidated_by(match_id, a, b).await?;
+        if wiped > 0 {
+            return Err(AppError::NeedsConfirmation(format!(
+                "cette correction change le vainqueur : {wiped} match(s) déjà commencé(s) ou joué(s) en aval seront supprimés"
+            )));
+        }
+        self.resubmit_score_cascading(match_id, a, b).await
+    }
+
+    /// Correct a completed/live score (a BWF-valid score is a normal rescore,
+    /// an invalid one is stored verbatim as a forced / partial score), then
+    /// redraw the downstream bracket, wiping matches that no longer apply.
     ///
     /// # Errors
     /// Returns [`AppError`] on a tie, or on a command / store failure.
-    pub async fn resubmit_score(&self, match_id: MatchId, a: u8, b: u8) -> Result<(), AppError> {
-        if SetScore::new(a, b).is_ok() {
-            self.rescore_match(match_id, a, b).await
+    pub async fn resubmit_score_cascading(
+        &self,
+        match_id: MatchId,
+        a: u8,
+        b: u8,
+    ) -> Result<(), AppError> {
+        let correction = if SetScore::new(a, b).is_ok() {
+            MatchCommand::Rescore { a, b }
         } else {
-            self.force_score(match_id, a, b).await
+            MatchCommand::ForceScore { a, b }
+        };
+        self.match_cmd(match_id, correction)
+            .await
+            .map_err(|e| AppError::Command(e.to_string()))?;
+        if let Some(view) = self.match_projection().await?.get(match_id) {
+            if view.pool.is_none() {
+                self.reconcile_bracket(view.tournament).await?;
+            }
         }
+        Ok(())
     }
 
     /// Store a non-BWF score verbatim (higher side wins), then advance the
@@ -252,23 +316,6 @@ impl App {
         if let Some(view) = self.match_projection().await?.get(match_id) {
             if view.pool.is_none() {
                 self.advance_bracket(view.tournament).await?;
-            }
-        }
-        Ok(())
-    }
-
-    /// Correct a match's score, then — if it is a bracket match — reconcile the
-    /// downstream bracket.
-    ///
-    /// # Errors
-    /// Returns [`AppError`] on a command or database failure.
-    pub async fn rescore_match(&self, match_id: MatchId, a: u8, b: u8) -> Result<(), AppError> {
-        self.match_cmd(match_id, MatchCommand::Rescore { a, b })
-            .await
-            .map_err(|e| AppError::Command(e.to_string()))?;
-        if let Some(view) = self.match_projection().await?.get(match_id) {
-            if view.pool.is_none() {
-                self.reconcile_bracket(view.tournament).await?;
             }
         }
         Ok(())
