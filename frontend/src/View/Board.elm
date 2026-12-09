@@ -1,4 +1,4 @@
-module View.Board exposing (bracketControls, launchButtons, viewBoard)
+module View.Board exposing (bracketControls, courtPicker, launchButtons, viewBoard)
 
 import Dict exposing (Dict)
 import Html exposing (..)
@@ -251,6 +251,18 @@ chronoLabel now m =
             ""
 
 
+{-| Free courts as one compact select: bracket boxes have a fixed slot height,
+so one button per court would overflow onto the next box. -}
+courtPicker : String -> (String -> Msg) -> List ( Int, String ) -> Html Msg
+courtPicker prompt toMsg freeCourts =
+    select [ class "court-picker", onInput toMsg ]
+        (option [ value "", Html.Attributes.selected True, disabled True ] [ text prompt ]
+            :: List.map
+                (\( number, court ) -> option [ value court ] [ text ("T" ++ String.fromInt number) ])
+                freeCourts
+        )
+
+
 {-| One "→ T{n}" button per free court: move a live match there (incident,
 court freed up). freeCourts excludes courts with a live match, so the match's
 own court never shows. -}
@@ -432,8 +444,13 @@ bracketControls s names freeCourts m =
                         , Html.Attributes.title "Annuler le démarrage : remet le match à jouer et libère le terrain"
                         , onClick (UnstartMatch m.id)
                         ]
-                        [ text "↺ Annuler" ]
-                    :: moveButtons freeCourts m.id
+                        [ text "↺" ]
+                    :: (if List.isEmpty freeCourts then
+                            []
+
+                        else
+                            [ courtPicker "→ T…" (MoveMatch m.id) freeCourts ]
+                       )
                 )
             ]
 
@@ -444,11 +461,7 @@ bracketControls s names freeCourts m =
                     [ span [ class "muted", Html.Attributes.style "font-size" ".72rem" ] [ text "terrains occupés" ] ]
 
                  else
-                    List.map
-                        (\( n, c ) ->
-                            button [ class "secondary", onClick (StartMatch m.id c) ] [ text ("▶ T" ++ String.fromInt n) ]
-                        )
-                        freeCourts
+                    [ courtPicker "▶ Lancer sur…" (StartMatch m.id) freeCourts ]
                 )
             , forfeitArea s names m
             ]
