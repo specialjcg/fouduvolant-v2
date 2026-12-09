@@ -258,7 +258,6 @@ type Msg
     | RestStartedAt String Time.Posix
     | EndRest String
     | StartPools
-    | StartFinals
     | ResetTournament
     | RedoPools
     | DragStart String

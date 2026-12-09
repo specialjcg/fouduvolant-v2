@@ -12,6 +12,7 @@ use domain::ids::{MatchId, TeamId, TournamentId};
 use domain::matches::MatchCommand;
 use domain::scheduling::{MatchView, SchedStatus};
 use domain::score::MatchFormat;
+use domain::tournament::{Phase, TournamentCommand};
 
 use crate::infrastructure::EventStore;
 use crate::{App, AppError, BracketNodeView};
@@ -53,6 +54,47 @@ impl App {
     /// Returns [`AppError`] on an out-of-range total, too few qualified teams or
     /// a store/command failure.
     pub async fn generate_bracket_from_current_standings(
+        &self,
+        tournament_id: TournamentId,
+        per_pool: usize,
+        total_qualified: Option<usize>,
+    ) -> Result<Vec<MatchId>, AppError> {
+        let created = self
+            .draw_bracket(tournament_id, per_pool, total_qualified)
+            .await?;
+        self.enter_bracket_phase(tournament_id).await?;
+        Ok(created)
+    }
+
+    /// Move a tournament still in its pool stage to the bracket stage; a redraw
+    /// finds it already there and changes nothing.
+    async fn enter_bracket_phase(&self, tournament_id: TournamentId) -> Result<(), AppError> {
+        if self.phase(tournament_id).await? != Some(Phase::PoolPhase) {
+            return Ok(());
+        }
+        self.tournament(tournament_id, TournamentCommand::StartBracketPhase)
+            .await
+            .map_err(|e| AppError::Command(e.to_string()))
+    }
+
+    /// Send a tournament whose bracket was wiped back to its pool stage.
+    async fn reopen_pool_phase(&self, tournament_id: TournamentId) -> Result<(), AppError> {
+        if self.phase(tournament_id).await? != Some(Phase::BracketPhase) {
+            return Ok(());
+        }
+        self.tournament(tournament_id, TournamentCommand::ReopenPoolPhase)
+            .await
+            .map_err(|e| AppError::Command(e.to_string()))
+    }
+
+    async fn phase(&self, tournament_id: TournamentId) -> Result<Option<Phase>, AppError> {
+        Ok(self
+            .tournament_view(tournament_id)
+            .await?
+            .map(|view| view.phase))
+    }
+
+    async fn draw_bracket(
         &self,
         tournament_id: TournamentId,
         per_pool: usize,
@@ -328,7 +370,7 @@ impl App {
             self.delete_match(v.id).await?;
         }
         self.delete_bracket(tournament_id).await?;
-        Ok(())
+        self.reopen_pool_phase(tournament_id).await
     }
 
     /// Reset a single bracket match so it can be replayed: drop its stream then

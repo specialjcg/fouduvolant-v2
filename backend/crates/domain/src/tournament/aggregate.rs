@@ -248,6 +248,13 @@ impl Aggregate for Tournament {
                 sink.write(TournamentEvent::BracketPhaseStarted, self).await;
             }
 
+            C::ReopenPoolPhase => {
+                if self.phase != Phase::BracketPhase {
+                    return Err(E::CannotReopenPoolPhase);
+                }
+                sink.write(TournamentEvent::PoolPhaseReopened, self).await;
+            }
+
             C::ReopenDraft => {
                 if self.phase != Phase::NotCreated {
                     sink.write(TournamentEvent::DraftReopened, self).await;
@@ -305,6 +312,9 @@ impl Aggregate for Tournament {
             }
             TournamentEvent::BracketPhaseStarted => {
                 self.phase = Phase::BracketPhase;
+            }
+            TournamentEvent::PoolPhaseReopened => {
+                self.phase = Phase::PoolPhase;
             }
             TournamentEvent::DraftReopened => {
                 self.phase = Phase::Draft;

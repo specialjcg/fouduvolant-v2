@@ -36,7 +36,7 @@ tournamentRow t =
     div [ class "match row", Html.Attributes.style "justify-content" "space-between" ]
         [ div [ class "row" ]
             [ a [ onClick (OpenT t.id) ] [ text t.name ]
-            , span [ class "pill" ] [ text t.phase ]
+            , span [ class "pill" ] [ text (phaseLabel t.phase) ]
             ]
         , button [ class "secondary", onClick (DeleteTournament t.id) ] [ text "✕" ]
         ]

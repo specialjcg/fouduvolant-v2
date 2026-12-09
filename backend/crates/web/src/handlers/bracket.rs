@@ -15,15 +15,6 @@ use domain::tournament::TournamentCommand;
 use crate::dto::*;
 use crate::error::ApiError;
 
-pub(crate) async fn start_bracket(
-    State(app): State<Arc<App>>,
-    Path(id): Path<Uuid>,
-) -> Result<Response, ApiError> {
-    app.tournament(TournamentId(id), TournamentCommand::StartBracketPhase)
-        .await?;
-    Ok(StatusCode::NO_CONTENT.into_response())
-}
-
 pub(crate) async fn get_bracket(
     State(app): State<Arc<App>>,
     Path(id): Path<Uuid>,

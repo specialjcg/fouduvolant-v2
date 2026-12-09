@@ -67,6 +67,8 @@ pub enum TournamentEvent {
     PoolPhaseStarted,
     /// The bracket stage began.
     BracketPhaseStarted,
+    /// The bracket was reset: back to the pool stage.
+    PoolPhaseReopened,
     /// The tournament was reset to draft.
     DraftReopened,
     /// The bracket match format was changed.
@@ -96,6 +98,7 @@ impl DomainEvent for TournamentEvent {
             TournamentEvent::PoolCourtAssigned { .. } => "PoolCourtAssigned",
             TournamentEvent::PoolPhaseStarted => "PoolPhaseStarted",
             TournamentEvent::BracketPhaseStarted => "BracketPhaseStarted",
+            TournamentEvent::PoolPhaseReopened => "PoolPhaseReopened",
             TournamentEvent::DraftReopened => "DraftReopened",
             TournamentEvent::BracketFormatSet { .. } => "BracketFormatSet",
             TournamentEvent::BracketRoundFormatSet { .. } => "BracketRoundFormatSet",
@@ -147,4 +150,7 @@ pub enum TournamentError {
     /// Cannot start the bracket phase from the current phase.
     #[error("lancement de la phase finale impossible : la phase de poules doit être en cours")]
     CannotStartBracketPhase,
+    /// Only a tournament in its bracket stage can go back to the pool stage.
+    #[error("retour à la phase de poules impossible : la phase finale doit être en cours")]
+    CannotReopenPoolPhase,
 }

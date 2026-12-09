@@ -70,6 +70,8 @@ pub enum TournamentCommand {
     StartPoolPhase,
     /// Begin the elimination bracket stage.
     StartBracketPhase,
+    /// Go back from the bracket stage to the pool stage (bracket reset).
+    ReopenPoolPhase,
     /// Reopen the draft (after a reset) to allow editing teams/pools again.
     ReopenDraft,
     /// Change the bracket (finals) match format — e.g. switch finals between a

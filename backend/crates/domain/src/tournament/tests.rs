@@ -612,3 +612,74 @@ async fn a_pool_can_be_pinned_to_a_court_during_the_pool_phase() {
 
     assert!(pinned.is_ok(), "{pinned:?}");
 }
+
+async fn bracket_phase() -> Tournament {
+    let mut t = pool_phase(TeamId::new(), TeamId::new()).await;
+    exec(&mut t, TournamentCommand::StartBracketPhase)
+        .await
+        .unwrap();
+    t
+}
+
+#[tokio::test]
+async fn reopening_the_pool_phase_leaves_the_bracket_phase() {
+    let mut t = bracket_phase().await;
+
+    exec(&mut t, TournamentCommand::ReopenPoolPhase)
+        .await
+        .unwrap();
+
+    assert_eq!(t.phase, Phase::PoolPhase);
+}
+
+#[tokio::test]
+async fn reopening_the_pool_phase_records_it() {
+    let mut t = bracket_phase().await;
+
+    let events = exec(&mut t, TournamentCommand::ReopenPoolPhase)
+        .await
+        .unwrap();
+
+    assert_eq!(events, vec![TournamentEvent::PoolPhaseReopened]);
+}
+
+#[tokio::test]
+async fn the_pool_phase_cannot_be_reopened_while_it_is_running() {
+    let mut t = pool_phase(TeamId::new(), TeamId::new()).await;
+
+    let reopened = exec(&mut t, TournamentCommand::ReopenPoolPhase).await;
+
+    assert_eq!(reopened, Err(TournamentError::CannotReopenPoolPhase));
+}
+
+#[tokio::test]
+async fn the_pool_phase_cannot_be_reopened_from_the_draft() {
+    let mut t = created();
+
+    let reopened = exec(&mut t, TournamentCommand::ReopenPoolPhase).await;
+
+    assert_eq!(reopened, Err(TournamentError::CannotReopenPoolPhase));
+}
+
+#[tokio::test]
+async fn the_bracket_phase_can_start_again_after_a_reopening() {
+    let mut t = bracket_phase().await;
+    exec(&mut t, TournamentCommand::ReopenPoolPhase)
+        .await
+        .unwrap();
+
+    exec(&mut t, TournamentCommand::StartBracketPhase)
+        .await
+        .unwrap();
+
+    assert_eq!(t.phase, Phase::BracketPhase);
+}
+
+#[test]
+fn a_reopening_is_stored_under_its_own_name() {
+    use cqrs_es::DomainEvent;
+
+    let event = TournamentEvent::PoolPhaseReopened;
+
+    assert_eq!(event.event_type(), "PoolPhaseReopened");
+}

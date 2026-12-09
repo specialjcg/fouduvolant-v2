@@ -43,7 +43,6 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         .route("/tournaments/{id}/reset", post(reset_tournament))
         .route("/tournaments/{id}/redo-pools", post(redo_pools))
         .route("/tournaments/{id}/start-pools", post(start_pools))
-        .route("/tournaments/{id}/start-bracket", post(start_bracket))
         .route("/tournaments/{id}/matches", post(schedule_match))
         .route("/tournaments/{id}/dispatch", post(dispatch))
         .route("/tournaments/{id}/board", get(board))

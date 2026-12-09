@@ -1,7 +1,7 @@
-module HelpersTest exposing (dispatchSuite, suite)
+module HelpersTest exposing (dispatchSuite, phaseSuite, suite)
 
 import Expect
-import Helpers exposing (dispatchNotice, plural, poolCount, poolLabel)
+import Helpers exposing (dispatchNotice, phaseLabel, plural, poolCount, poolLabel)
 import Test exposing (Test, describe, test)
 
 
@@ -71,4 +71,20 @@ dispatchSuite =
             \_ ->
                 dispatchNotice (board [ court "c1" Nothing ]) { started = [], resting = 0 }
                     |> Expect.equal (Just "Aucun match prêt")
+        ]
+
+
+phaseSuite : Test
+phaseSuite =
+    describe "phaseLabel"
+        [ test "names the draft in French" <|
+            \_ -> phaseLabel "Draft" |> Expect.equal "Préparation"
+        , test "names the pool phase in French" <|
+            \_ -> phaseLabel "PoolPhase" |> Expect.equal "Poules"
+        , test "names the bracket phase in French" <|
+            \_ -> phaseLabel "BracketPhase" |> Expect.equal "Phase finale"
+        , test "names the finished tournament in French" <|
+            \_ -> phaseLabel "Finished" |> Expect.equal "Terminé"
+        , test "shows an unknown phase as is" <|
+            \_ -> phaseLabel "Mystery" |> Expect.equal "Mystery"
         ]

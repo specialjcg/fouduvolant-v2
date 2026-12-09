@@ -12,7 +12,7 @@ use domain::matches::MatchCommand;
 use domain::name::Name;
 use domain::scheduling::SchedStatus;
 use domain::score::MatchFormat;
-use domain::tournament::{Pool, TournamentCommand};
+use domain::tournament::{Phase, Pool, TournamentCommand};
 
 use app::{App, AppError};
 
@@ -2315,4 +2315,90 @@ async fn repechage_total_outside_the_teams_still_playing_is_refused() {
         matches!(refused, Err(AppError::Command(ref m)) if m == "total de qualifiés entre 4 et 6"),
         "{refused:?}"
     );
+}
+
+async fn phase_of(app: &App, t_id: TournamentId) -> Phase {
+    app.tournament_view(t_id)
+        .await
+        .expect("view")
+        .expect("tournament exists")
+        .phase
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn drawing_the_bracket_starts_the_bracket_phase() {
+    let app = App::connect(&database_url()).await;
+    app.run_migrations().await.expect("migrations");
+    let fx = two_pools_played(&app, MatchFormat::BestOf1).await;
+
+    app.generate_bracket(fx.t_id, 2, None).await.expect("draw");
+
+    assert_eq!(phase_of(&app, fx.t_id).await, Phase::BracketPhase);
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn redrawing_the_bracket_keeps_the_bracket_phase() {
+    let app = App::connect(&database_url()).await;
+    app.run_migrations().await.expect("migrations");
+    let fx = two_pools_played(&app, MatchFormat::BestOf1).await;
+    app.generate_bracket(fx.t_id, 2, None).await.expect("draw");
+
+    let redrawn = app.generate_bracket(fx.t_id, 2, None).await;
+
+    assert!(redrawn.is_ok(), "{redrawn:?}");
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn resetting_the_bracket_reopens_the_pool_phase() {
+    let app = App::connect(&database_url()).await;
+    app.run_migrations().await.expect("migrations");
+    let fx = two_pools_played(&app, MatchFormat::BestOf1).await;
+    app.generate_bracket(fx.t_id, 2, None).await.expect("draw");
+
+    app.reset_bracket(fx.t_id).await.expect("reset bracket");
+
+    assert_eq!(phase_of(&app, fx.t_id).await, Phase::PoolPhase);
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn a_pool_can_be_pinned_again_after_a_bracket_reset() {
+    let app = App::connect(&database_url()).await;
+    app.run_migrations().await.expect("migrations");
+    let fx = two_pools_played(&app, MatchFormat::BestOf1).await;
+    app.generate_bracket(fx.t_id, 2, None).await.expect("draw");
+    app.reset_bracket(fx.t_id).await.expect("reset bracket");
+    let view = app
+        .tournament_view(fx.t_id)
+        .await
+        .expect("view")
+        .expect("exists");
+
+    let pinned = app
+        .tournament(
+            fx.t_id,
+            TournamentCommand::AssignPoolCourt {
+                pool_id: view.pools[0].id,
+                court_id: fx.court,
+            },
+        )
+        .await;
+
+    assert!(pinned.is_ok(), "{pinned:?}");
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn resetting_a_bracket_never_drawn_leaves_the_pool_phase() {
+    let app = App::connect(&database_url()).await;
+    app.run_migrations().await.expect("migrations");
+    let fx = two_pools_played(&app, MatchFormat::BestOf1).await;
+
+    let reset = app.reset_bracket(fx.t_id).await;
+
+    assert!(reset.is_ok(), "{reset:?}");
+    assert_eq!(phase_of(&app, fx.t_id).await, Phase::PoolPhase);
 }

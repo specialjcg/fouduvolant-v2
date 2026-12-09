@@ -55,7 +55,7 @@ viewAdmin model =
                 Nothing ->
                     text ""
             ]
-        , main_ []
+        , main_ [ class (mainWidthClass model.sel) ]
             [ case model.err of
                 Just e ->
                     div [ class "panel err" ] [ text e ]
@@ -80,6 +80,17 @@ viewAdmin model =
             ]
         ]
 
+
+
+{-| The bracket needs the whole screen width; other steps keep a readable column. -}
+mainWidthClass : Maybe Sel -> String
+mainWidthClass sel =
+    case Maybe.map .step sel of
+        Just StepFinals ->
+            "wide"
+
+        _ ->
+            ""
 
 
 viewTournament : Bool -> Time.Posix -> Time.Zone -> Sel -> Html Msg
@@ -110,7 +121,7 @@ viewTournament showPast now zone s =
     in
     div []
         [ div [ class "panel" ]
-            [ h2 [] [ text s.view.name, text " ", span [ class "pill" ] [ text s.view.phase ] ]
+            [ h2 [] [ text s.view.name, text " ", span [ class "pill" ] [ text (phaseLabel s.view.phase) ] ]
             , p [ class "muted" ]
                 [ text (plural (List.length s.view.teams) "équipe" "équipes" ++ " · ")
                 , text (plural (List.length s.view.courts) "terrain" "terrains")

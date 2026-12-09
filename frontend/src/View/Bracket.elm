@@ -311,7 +311,7 @@ brkBarH =
 
 brkColGap : Float
 brkColGap =
-    104
+    48
 
 
 brkTopPad : Float

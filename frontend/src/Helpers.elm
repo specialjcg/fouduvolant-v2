@@ -110,6 +110,26 @@ plural count singular pluralForm =
            )
 
 
+{-| French label of a tournament phase as sent by the API; unknown values pass through. -}
+phaseLabel : String -> String
+phaseLabel phase =
+    case phase of
+        "Draft" ->
+            "Préparation"
+
+        "PoolPhase" ->
+            "Poules"
+
+        "BracketPhase" ->
+            "Phase finale"
+
+        "Finished" ->
+            "Terminé"
+
+        _ ->
+            phase
+
+
 {-| Distribute teams round-robin into `n` balanced pools (sizes differ by ≤1). -}
 buildPools : Int -> List Team -> List ( String, List String )
 buildPools n teams =

@@ -384,9 +384,6 @@ update msg model =
                     )
                 )
 
-        StartFinals ->
-            withSel model (\s -> ( model, postEmpty model.api ("/tournaments/" ++ s.id ++ "/start-bracket") (E.object []) ))
-
         ResetTournament ->
             withSel model (\s -> ( model, postEmpty model.api ("/tournaments/" ++ s.id ++ "/reset") (E.object []) ))
 
