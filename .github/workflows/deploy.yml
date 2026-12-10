@@ -11,10 +11,12 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
+  # The VPS virtual CPU has no AVX2/BMI: a binary built on ubuntu-26.04 died with SIGILL.
+  RUSTFLAGS: -C target-cpu=x86-64-v2
 
 jobs:
   build-and-deploy:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -79,8 +81,11 @@ jobs:
           set -e
           systemctl stop fouduvolant || true
           mkdir -p /opt/fouduvolant/static
-          [ -f /opt/fouduvolant/fouduvolant ] && cp -f /opt/fouduvolant/fouduvolant /opt/fouduvolant/fouduvolant.bak || true
-          mv -f /opt/fouduvolant/fouduvolant.new /opt/fouduvolant/fouduvolant
+          # Idempotent on retry: a dropped connection may have already swapped the binary.
+          if [ -f /opt/fouduvolant/fouduvolant.new ]; then
+            [ -f /opt/fouduvolant/fouduvolant ] && cp -f /opt/fouduvolant/fouduvolant /opt/fouduvolant/fouduvolant.bak || true
+            mv -f /opt/fouduvolant/fouduvolant.new /opt/fouduvolant/fouduvolant
+          fi
           id fouduvolant >/dev/null 2>&1 || useradd -r -s /usr/sbin/nologin -d /opt/fouduvolant -M fouduvolant
           chmod 750 /opt/fouduvolant/fouduvolant
           chown -R fouduvolant:fouduvolant /opt/fouduvolant
