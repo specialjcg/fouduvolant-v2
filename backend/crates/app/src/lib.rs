@@ -342,6 +342,7 @@ impl App {
                     view.pools = pools;
                 }
                 TournamentEvent::CourtsConfigured { courts } => view.courts = courts,
+                TournamentEvent::CourtAdded { court_id } => view.courts.push(court_id),
                 TournamentEvent::PoolCourtAssigned { pool_id, court_id } => {
                     view.pool_courts.retain(|pc| pc.pool != pool_id);
                     view.pool_courts.push(PoolCourtView {
@@ -412,15 +413,17 @@ impl App {
         Ok(events)
     }
 
-    /// Fold a tournament's events to its currently configured courts.
+    /// Fold a tournament's events to its current courts (configured, then added).
     async fn tournament_courts(
         &self,
         tournament_id: TournamentId,
     ) -> Result<Vec<CourtId>, AppError> {
         let mut courts = Vec::new();
         for ev in self.tournament_events(tournament_id).await? {
-            if let TournamentEvent::CourtsConfigured { courts: c } = ev {
-                courts = c;
+            match ev {
+                TournamentEvent::CourtsConfigured { courts: configured } => courts = configured,
+                TournamentEvent::CourtAdded { court_id } => courts.push(court_id),
+                _ => {}
             }
         }
         Ok(courts)

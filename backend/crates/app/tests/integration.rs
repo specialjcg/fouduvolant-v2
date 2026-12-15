@@ -2402,3 +2402,88 @@ async fn resetting_a_bracket_never_drawn_leaves_the_pool_phase() {
     assert!(reset.is_ok(), "{reset:?}");
     assert_eq!(phase_of(&app, fx.t_id).await, Phase::PoolPhase);
 }
+
+async fn tournament_with_one_court(app: &App) -> TournamentId {
+    let t_id = TournamentId::new();
+    app.tournament(
+        t_id,
+        TournamentCommand::Create {
+            tournament_id: t_id,
+            name: Name::parse("Terrain en plus").expect("valid name"),
+            pool_format: MatchFormat::BestOf1,
+            bracket_format: MatchFormat::BestOf3,
+        },
+    )
+    .await
+    .expect("create");
+    app.tournament(
+        t_id,
+        TournamentCommand::ConfigureCourts {
+            courts: vec![CourtId::new()],
+        },
+    )
+    .await
+    .expect("courts");
+    t_id
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn an_added_court_takes_the_next_waiting_match() {
+    let app = App::connect(&database_url()).await;
+    app.run_migrations().await.expect("migrations");
+    let t_id = tournament_with_one_court(&app).await;
+    // One match plays on the single court, two wait: the busy court keeps one
+    // as its next, the other is free for the added court.
+    for _ in 0..3 {
+        let m = MatchId::new();
+        app.match_cmd(
+            m,
+            MatchCommand::Schedule {
+                match_id: m,
+                tournament_id: t_id,
+                format: MatchFormat::BestOf1,
+                team_a: TeamId::new(),
+                team_b: TeamId::new(),
+                pool_id: Some(PoolId::new()),
+            },
+        )
+        .await
+        .expect("schedule");
+    }
+    app.dispatch_courts(t_id)
+        .await
+        .expect("dispatch on one court");
+    app.tournament(
+        t_id,
+        TournamentCommand::AddCourt {
+            court_id: CourtId::new(),
+        },
+    )
+    .await
+    .expect("add court");
+
+    let started = app.dispatch_courts(t_id).await.expect("dispatch").started;
+
+    assert_eq!(started.len(), 1, "the added court starts the waiting match");
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn an_added_court_shows_in_the_tournament() {
+    let app = App::connect(&database_url()).await;
+    app.run_migrations().await.expect("migrations");
+    let t_id = tournament_with_one_court(&app).await;
+    let added = CourtId::new();
+
+    app.tournament(t_id, TournamentCommand::AddCourt { court_id: added })
+        .await
+        .expect("add court");
+
+    let view = app
+        .tournament_view(t_id)
+        .await
+        .expect("view")
+        .expect("exists");
+    assert_eq!(view.courts.last(), Some(&added));
+}

@@ -265,6 +265,7 @@ type Msg
     | NoOp
     | SetCourts String
     | SaveCourts
+    | AddCourt
     | GenPoolMatches String
     | AssignPoolCourt String String
     | SetTeamA String

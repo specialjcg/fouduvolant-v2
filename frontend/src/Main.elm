@@ -240,6 +240,9 @@ update msg model =
                             ( model, Cmd.none )
                 )
 
+        AddCourt ->
+            withSel model (\s -> ( model, addCourt model.api s.id ))
+
         GenPoolMatches poolId ->
             withSel model (\s -> ( model, genPoolMatches model.api s.id poolId ))
 

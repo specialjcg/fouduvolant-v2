@@ -1,4 +1,4 @@
-module View.Board exposing (bracketControls, courtPicker, launchButtons, viewBoard)
+module View.Board exposing (addCourtButton, bracketControls, courtPicker, launchButtons, viewBoard)
 
 import Dict exposing (Dict)
 import Html exposing (..)
@@ -18,6 +18,7 @@ viewBoard now showPast s names =
         [ div [ class "row" ]
             [ h2 [] [ text "Terrains" ]
             , button [ onClick Dispatch ] [ text "⟳ Dispatch auto" ]
+            , addCourtButton s.view.phase
             , if s.view.phase == "PoolPhase" && not (List.any (\m -> m.pool /= Nothing && m.status == "Done") s.board.matches) then
                 button [ class "danger", onClick RedoPools ] [ text "Refaire les poules" ]
 
@@ -40,6 +41,17 @@ viewBoard now showPast s names =
             div [ class "lanes" ] (List.indexedMap (viewLane now showPast s names) s.board.courts)
         , viewPending s names
         ]
+
+
+
+{-| Lets a hall that frees up mid-event bring one more court into play. -}
+addCourtButton : String -> Html Msg
+addCourtButton phase =
+    if phase == "PoolPhase" || phase == "BracketPhase" then
+        button [ class "secondary", onClick AddCourt ] [ text "+ Terrain" ]
+
+    else
+        text ""
 
 
 

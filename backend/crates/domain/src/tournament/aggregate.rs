@@ -206,6 +206,22 @@ impl Aggregate for Tournament {
                     .await;
             }
 
+            C::AddCourt { court_id } => {
+                match self.phase {
+                    Phase::NotCreated => return Err(E::NotCreated),
+                    Phase::Done => return Err(E::TournamentFinished),
+                    Phase::Draft | Phase::PoolPhase | Phase::BracketPhase => {}
+                }
+                if self.courts.contains(&court_id) {
+                    return Err(E::InvalidCourts("terrain en double"));
+                }
+                if self.courts.len() >= MAX_COURTS {
+                    return Err(E::TooManyCourts);
+                }
+                sink.write(TournamentEvent::CourtAdded { court_id }, self)
+                    .await;
+            }
+
             C::AssignPoolCourt { pool_id, court_id } => {
                 if self.phase != Phase::Draft && self.phase != Phase::PoolPhase {
                     return Err(E::CannotAssign(
@@ -302,6 +318,9 @@ impl Aggregate for Tournament {
             }
             TournamentEvent::CourtsConfigured { courts } => {
                 self.courts = courts;
+            }
+            TournamentEvent::CourtAdded { court_id } => {
+                self.courts.push(court_id);
             }
             TournamentEvent::PoolCourtAssigned { pool_id, court_id } => {
                 self.pool_courts.retain(|(p, _)| *p != pool_id);

@@ -59,6 +59,11 @@ pub enum TournamentCommand {
         /// Court identities.
         courts: Vec<CourtId>,
     },
+    /// Add one court to a running tournament (a hall frees up mid-event).
+    AddCourt {
+        /// Identity of the new court.
+        court_id: CourtId,
+    },
     /// Pin a pool to a specific court (manual scheduling).
     AssignPoolCourt {
         /// Pool to assign.

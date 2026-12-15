@@ -92,6 +92,11 @@ configureCourts api tid n =
     postEmpty api ("/tournaments/" ++ tid ++ "/courts") (E.object [ ( "count", E.int n ) ])
 
 
+addCourt : String -> String -> Cmd Msg
+addCourt api tid =
+    postEmpty api ("/tournaments/" ++ tid ++ "/courts/add") (E.object [])
+
+
 loadBracket : String -> String -> Cmd Msg
 loadBracket api id =
     Http.get

@@ -56,6 +56,11 @@ pub enum TournamentEvent {
         /// Court identities.
         courts: Vec<CourtId>,
     },
+    /// One court was added to the existing ones.
+    CourtAdded {
+        /// Identity of the new court.
+        court_id: CourtId,
+    },
     /// A pool was pinned to a court.
     PoolCourtAssigned {
         /// Pool assigned.
@@ -95,6 +100,7 @@ impl DomainEvent for TournamentEvent {
             TournamentEvent::TeamForfeited { .. } => "TeamForfeited",
             TournamentEvent::PoolsGenerated { .. } => "PoolsGenerated",
             TournamentEvent::CourtsConfigured { .. } => "CourtsConfigured",
+            TournamentEvent::CourtAdded { .. } => "CourtAdded",
             TournamentEvent::PoolCourtAssigned { .. } => "PoolCourtAssigned",
             TournamentEvent::PoolPhaseStarted => "PoolPhaseStarted",
             TournamentEvent::BracketPhaseStarted => "BracketPhaseStarted",
@@ -117,6 +123,9 @@ pub enum TournamentError {
     /// `Create` on a tournament that already exists.
     #[error("tournoi déjà créé")]
     AlreadyCreated,
+    /// A command on a tournament that was never created.
+    #[error("tournoi inconnu")]
+    NotCreated,
     /// A setup command issued outside the `Draft` phase.
     #[error("le tournoi n'est plus en préparation : la configuration ne peut plus changer")]
     NotInDraft,
@@ -150,6 +159,9 @@ pub enum TournamentError {
     /// Cannot start the bracket phase from the current phase.
     #[error("lancement de la phase finale impossible : la phase de poules doit être en cours")]
     CannotStartBracketPhase,
+    /// The tournament is over: nothing can change any more.
+    #[error("le tournoi est terminé")]
+    TournamentFinished,
     /// Only a tournament in its bracket stage can go back to the pool stage.
     #[error("retour à la phase de poules impossible : la phase finale doit être en cours")]
     CannotReopenPoolPhase,

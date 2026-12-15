@@ -81,6 +81,26 @@ pub(crate) async fn configure_courts(
 }
 
 
+pub(crate) async fn add_court(
+    State(app): State<Arc<App>>,
+    Path(id): Path<Uuid>,
+) -> Result<Response, ApiError> {
+    let tournament_id = TournamentId(id);
+    app.tournament(
+        tournament_id,
+        TournamentCommand::AddCourt {
+            court_id: CourtId::new(),
+        },
+    )
+    .await?;
+    let courts = app
+        .tournament_view(tournament_id)
+        .await?
+        .map(|view| view.courts)
+        .unwrap_or_default();
+    Ok((StatusCode::CREATED, Json(CourtsResponse { courts })).into_response())
+}
+
 pub(crate) async fn redo_pools(
     State(app): State<Arc<App>>,
     Path(id): Path<Uuid>,

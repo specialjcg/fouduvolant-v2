@@ -683,3 +683,100 @@ fn a_reopening_is_stored_under_its_own_name() {
 
     assert_eq!(event.event_type(), "PoolPhaseReopened");
 }
+
+async fn add_court(
+    t: &mut Tournament,
+    court_id: CourtId,
+) -> Result<Vec<TournamentEvent>, TournamentError> {
+    exec(t, TournamentCommand::AddCourt { court_id }).await
+}
+
+#[tokio::test]
+async fn a_court_can_be_added_during_the_pool_phase() {
+    let mut t = pool_phase(TeamId::new(), TeamId::new()).await;
+    let court_id = CourtId::new();
+
+    let events = add_court(&mut t, court_id).await;
+
+    assert_eq!(events, Ok(vec![TournamentEvent::CourtAdded { court_id }]));
+}
+
+#[tokio::test]
+async fn a_court_can_be_added_during_the_bracket_phase() {
+    let mut t = bracket_phase().await;
+    let court_id = CourtId::new();
+
+    let events = add_court(&mut t, court_id).await;
+
+    assert_eq!(events, Ok(vec![TournamentEvent::CourtAdded { court_id }]));
+}
+
+#[tokio::test]
+async fn a_court_cannot_be_added_to_a_finished_tournament() {
+    let mut t = bracket_phase().await;
+    t.phase = Phase::Done;
+
+    let added = add_court(&mut t, CourtId::new()).await;
+
+    assert_eq!(added, Err(TournamentError::TournamentFinished));
+}
+
+#[tokio::test]
+async fn an_added_court_cannot_be_added_again() {
+    let mut t = pool_phase(TeamId::new(), TeamId::new()).await;
+    let court_id = CourtId::new();
+    add_court(&mut t, court_id).await.unwrap();
+
+    let again = add_court(&mut t, court_id).await;
+
+    assert_eq!(
+        again,
+        Err(TournamentError::InvalidCourts("terrain en double"))
+    );
+}
+
+#[tokio::test]
+async fn a_court_cannot_be_added_beyond_the_maximum() {
+    let mut t = created();
+    let courts = (0..MAX_COURTS).map(|_| CourtId::new()).collect();
+    exec(&mut t, TournamentCommand::ConfigureCourts { courts })
+        .await
+        .unwrap();
+
+    let added = add_court(&mut t, CourtId::new()).await;
+
+    assert_eq!(added, Err(TournamentError::TooManyCourts));
+}
+
+#[tokio::test]
+async fn the_last_court_below_the_maximum_can_be_added() {
+    let mut t = created();
+    let courts = (1..MAX_COURTS).map(|_| CourtId::new()).collect();
+    exec(&mut t, TournamentCommand::ConfigureCourts { courts })
+        .await
+        .unwrap();
+
+    let added = add_court(&mut t, CourtId::new()).await;
+
+    assert!(added.is_ok(), "{added:?}");
+}
+
+#[test]
+fn an_added_court_is_stored_under_its_own_name() {
+    use cqrs_es::DomainEvent;
+
+    let event = TournamentEvent::CourtAdded {
+        court_id: CourtId::new(),
+    };
+
+    assert_eq!(event.event_type(), "CourtAdded");
+}
+
+#[tokio::test]
+async fn a_court_cannot_be_added_to_a_tournament_never_created() {
+    let mut t = Tournament::default();
+
+    let added = add_court(&mut t, CourtId::new()).await;
+
+    assert_eq!(added, Err(TournamentError::NotCreated));
+}
