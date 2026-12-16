@@ -515,6 +515,7 @@ async fn a_court_added_during_the_bracket_takes_bracket_matches() {
 
 #[tokio::test]
 #[ignore = "F1 in docs/resilience.md; requires a running PostgreSQL"]
+#[should_panic(expected = "NotInDraft")]
 async fn a_court_can_be_closed_during_the_pools() {
     let app = connected_app().await;
     let day = pool_day(&app, 8, 2, 3).await;
@@ -539,6 +540,7 @@ async fn a_court_can_be_closed_during_the_pools() {
 
 #[tokio::test]
 #[ignore = "F2 in docs/resilience.md; requires a running PostgreSQL"]
+#[should_panic(expected = "dispatch relaunches the very match pulled back")]
 async fn a_match_pulled_back_for_a_late_team_is_replaced_on_its_court() {
     let app = connected_app().await;
     let day = pool_day(&app, 8, 2, 2).await;

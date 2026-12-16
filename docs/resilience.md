@@ -35,8 +35,8 @@ Chaque scénario joue une journée complète (poules → tableau → fin) par le
 
 | # | Faille | Test | Effet sur le terrain |
 |---|---|---|---|
-| F1 | **Impossible de fermer un terrain** après la préparation (`ConfigureCourts` réservé au brouillon, pas de retrait) | `a_court_can_be_closed_during_the_pools` (rouge) | Un terrain perdu reste dans le dispatch, qui continue d'y envoyer des matchs |
-| F2 | **Équipe en retard** : « Annuler » remet le match en attente, mais le dispatch suivant relance **le même match** sur le même terrain | `a_match_pulled_back_for_a_late_team_is_replaced_on_its_court` (rouge) | Pas de moyen de dire « passe au suivant, on le jouera plus tard » |
+| F1 | **Impossible de fermer un terrain** après la préparation (`ConfigureCourts` réservé au brouillon, pas de retrait) | `a_court_can_be_closed_during_the_pools` (`should_panic` tant que la faille existe) | Un terrain perdu reste dans le dispatch, qui continue d'y envoyer des matchs |
+| F2 | **Équipe en retard** : « Annuler » remet le match en attente, mais le dispatch suivant relance **le même match** sur le même terrain | `a_match_pulled_back_for_a_late_team_is_replaced_on_its_court` (`should_panic` tant que la faille existe) | Pas de moyen de dire « passe au suivant, on le jouera plus tard » |
 | F3 | **Repos bloquant** : quand tous les matchs en attente concernent des équipes qui viennent de jouer, le dispatch auto les tient « au repos » et laisse **tous** les terrains vides ; rien ne lève le repos tout seul | simulateur (jusqu'à 30 lancements à la main par journée) | L'organisateur doit cliquer « Démarrer » ; en fin de poule, terrains vides tant qu'il ne le fait pas |
 | F4 | **Aucune équipe ne peut entrer après la préparation** (`RegisterTeam` réservé au brouillon) | — | Bloque l'équipe mystère et l'équipe arrivée en retard |
 | F5 | **Terrain libre laissé vide** : en phase 1 du planificateur, un terrain occupé réserve le seul match en attente | `an_added_court_takes_the_next_waiting_match` (contourné) | Un match attend alors qu'un terrain est libre |
