@@ -2,6 +2,7 @@ module Helpers exposing (..)
 
 import Dict exposing (Dict)
 import Http
+import Time
 import Types exposing (..)
 
 
@@ -190,3 +191,15 @@ findMatch : List MatchV -> String -> Maybe MatchV
 findMatch matches id =
     List.filter (\m -> m.id == id) matches |> List.head
 
+
+{-| Wall-clock "HHhMM" of `base` shifted by `etaMin` minutes, in `zone`. -}
+clockAt : Time.Zone -> Time.Posix -> Int -> String
+clockAt zone base etaMin =
+    let
+        p =
+            Time.millisToPosix (Time.posixToMillis base + etaMin * 60000)
+
+        pad n =
+            String.padLeft 2 '0' (String.fromInt n)
+    in
+    pad (Time.toHour zone p) ++ "h" ++ pad (Time.toMinute zone p)

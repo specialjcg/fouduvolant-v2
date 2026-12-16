@@ -169,19 +169,6 @@ etaLabel status etaMin =
             ++ " min"
 
 
-{-| Wall-clock "HHhMM" of `base` shifted by `etaMin` minutes, in `zone`. -}
-clockAt : Time.Zone -> Time.Posix -> Int -> String
-clockAt zone base etaMin =
-    let
-        p =
-            Time.millisToPosix (Time.posixToMillis base + etaMin * 60000)
-
-        pad n =
-            String.padLeft 2 '0' (String.fromInt n)
-    in
-    pad (Time.toHour zone p) ++ "h" ++ pad (Time.toMinute zone p)
-
-
 forecastCourtView : Bool -> Time.Posix -> Time.Zone -> List ( Int, String ) -> Int -> ForecastCourt -> Html Msg
 forecastCourtView readOnly now zone freeCourts idx fc =
     let

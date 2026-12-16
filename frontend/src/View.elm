@@ -108,7 +108,7 @@ viewTournament showPast now zone s =
                     viewPools s
 
                 StepBoard ->
-                    viewBoard now showPast s names
+                    viewBoard now zone showPast s names
 
                 StepSchedule ->
                     viewSchedule False now zone s

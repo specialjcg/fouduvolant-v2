@@ -1,4 +1,4 @@
-module View.Board exposing (addCourtButton, bracketControls, courtPicker, launchButtons, viewBoard)
+module View.Board exposing (addCourtButton, bracketControls, courtPicker, courtQueue, launchButtons, viewBoard)
 
 import Dict exposing (Dict)
 import Html exposing (..)
@@ -12,8 +12,8 @@ import Types exposing (..)
 
 
 
-viewBoard : Time.Posix -> Bool -> Sel -> Dict String String -> Html Msg
-viewBoard now showPast s names =
+viewBoard : Time.Posix -> Time.Zone -> Bool -> Sel -> Dict String String -> Html Msg
+viewBoard now zone showPast s names =
     div [ class "panel" ]
         [ div [ class "row" ]
             [ h2 [] [ text "Terrains" ]
@@ -38,7 +38,7 @@ viewBoard now showPast s names =
             p [ class "muted" ] [ text "Aucun terrain configuré." ]
 
           else
-            div [ class "lanes" ] (List.indexedMap (viewLane now showPast s names) s.board.courts)
+            div [ class "lanes" ] (List.indexedMap (viewLane now zone showPast s names) s.board.courts)
         , viewPending s names
         ]
 
@@ -55,10 +55,26 @@ addCourtButton phase =
 
 
 
+{-| The next waiting matches the forecast plans on `court`, soonest first. -}
+courtQueue : String -> List ForecastCourt -> List ForecastMatch
+courtQueue court schedule =
+    schedule
+        |> List.filter (\forecastCourt -> forecastCourt.court == court)
+        |> List.concatMap .matches
+        |> List.filter (\forecastMatch -> forecastMatch.status == "Pending")
+        |> List.take upcomingPerCourt
+
+
+upcomingPerCourt : Int
+upcomingPerCourt =
+    3
+
+
+
 {-| One court as a horizontal timeline: completed (left) → current → next →
 previews (right). -}
-viewLane : Time.Posix -> Bool -> Sel -> Dict String String -> Int -> CourtPlan -> Html Msg
-viewLane now showPast s names idx cp =
+viewLane : Time.Posix -> Time.Zone -> Bool -> Sel -> Dict String String -> Int -> CourtPlan -> Html Msg
+viewLane now zone showPast s names idx cp =
     let
         -- Past matches are hidden by default so the live match sits first; the
         -- toggle reveals them on the left.
@@ -86,29 +102,46 @@ viewLane now showPast s names idx cp =
                 |> List.indexedMap (\i c -> ( i + 1, c ))
                 |> List.filter (\( _, c ) -> not (List.member c playingCourts))
 
-        nextNode =
-            cp.next
-                |> Maybe.andThen (\sg -> Maybe.map (\m -> ( m, sg )) (findMatch s.board.matches sg.matchId))
-                |> Maybe.map (\( m, sg ) -> suggestNode now s freeCourts names cp.court m sg)
-                |> maybeList
+        -- Same queue as the Prévisionnel tab, so both tabs tell the same story.
+        queue =
+            courtQueue cp.court s.schedule
+                |> List.filterMap (\fm -> Maybe.map (\m -> ( m, fm.etaMin )) (findMatch s.board.matches fm.id))
 
-        previewNodes =
-            List.filterMap
-                (\sg -> Maybe.map (previewNode freeCourts cp.court names) (findMatch s.board.matches sg.matchId))
-                cp.previews
+        restOf m =
+            case cp.next of
+                Just sg ->
+                    sg.matchId == m.id && sg.needsRest
+
+                Nothing ->
+                    False
+
+        queueNodes =
+            List.indexedMap
+                (\position ( m, etaMin ) ->
+                    let
+                        eta =
+                            "vers " ++ clockAt zone now etaMin
+                    in
+                    if position == 0 then
+                        suggestNode now s freeCourts names cp.court m { matchId = m.id, needsRest = restOf m } eta
+
+                    else
+                        previewNode freeCourts cp.court names eta m
+                )
+                queue
 
         ( badgeClass, badgeText ) =
             if cp.current /= Nothing then
                 ( "badge live", "En cours" )
 
-            else if cp.next /= Nothing then
+            else if not (List.isEmpty queue) then
                 ( "badge free", "Libre" )
 
             else
                 ( "badge idle", "Inactif" )
 
         nodes =
-            List.map (doneNode s names) completed ++ currentNode ++ nextNode ++ previewNodes
+            List.map (doneNode s names) completed ++ currentNode ++ queueNodes
     in
     div [ class "lane" ]
         [ div [ class "lane-head" ]
@@ -310,15 +343,15 @@ forfeitArea s names m =
             [ button [ class "secondary forfeit-mini", onClick (ToggleForfeit m.id) ] [ text "Forfait" ] ]
 
 
-suggestNode : Time.Posix -> Sel -> List ( Int, String ) -> Dict String String -> String -> MatchV -> Sugg -> Html Msg
-suggestNode now s freeCourts names court m sg =
+suggestNode : Time.Posix -> Sel -> List ( Int, String ) -> Dict String String -> String -> MatchV -> Sugg -> String -> Html Msg
+suggestNode now s freeCourts names court m sg eta =
     div [ class "node suggest" ]
         ([ nodeHead
             (if sg.needsRest then
-                "Suivant · repos"
+                "Suivant · repos · " ++ eta
 
              else
-                "Suivant"
+                "Suivant · " ++ eta
             )
          , div [ class "node-teams" ] [ text (matchLabel names m) ]
          , div [ class "row", Html.Attributes.style "gap" "4px", Html.Attributes.style "flex-wrap" "wrap" ]
@@ -381,10 +414,10 @@ launchButtons court freeCourts matchId =
                 others
 
 
-previewNode : List ( Int, String ) -> String -> Dict String String -> MatchV -> Html Msg
-previewNode freeCourts court names m =
+previewNode : List ( Int, String ) -> String -> Dict String String -> String -> MatchV -> Html Msg
+previewNode freeCourts court names eta m =
     div [ class "node preview" ]
-        [ nodeHead "À venir"
+        [ nodeHead ("À venir · " ++ eta)
         , div [ class "node-teams" ] [ text (matchLabel names m) ]
         , div [ class "row", Html.Attributes.style "gap" "4px", Html.Attributes.style "flex-wrap" "wrap" ]
             (launchButtons court freeCourts m.id)
