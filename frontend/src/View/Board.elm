@@ -1,4 +1,4 @@
-module View.Board exposing (addCourtButton, resetMatchButton, bracketControls, courtPicker, courtQueue, launchButtons, viewBoard)
+module View.Board exposing (addCourtButton, laneStatus, resetMatchButton, restNote, bracketControls, courtPicker, courtQueue, launchButtons, viewBoard)
 
 import Dict exposing (Dict)
 import Html exposing (..)
@@ -132,14 +132,11 @@ viewLane now zone showPast s names idx cp =
                 queue
 
         ( badgeClass, badgeText ) =
-            if cp.current /= Nothing then
-                ( "badge live", "En cours" )
-
-            else if not (List.isEmpty queue) then
-                ( "badge free", "Libre" )
-
-            else
-                ( "badge idle", "Inactif" )
+            laneStatus
+                { playing = cp.current /= Nothing
+                , hasQueue = not (List.isEmpty queue)
+                , nextNeedsRest = List.head queue |> Maybe.map (Tuple.first >> restOf) |> Maybe.withDefault False
+                }
 
         nodes =
             List.map (doneNode s names) completed ++ currentNode ++ queueNodes
@@ -349,9 +346,16 @@ suggestNode now s freeCourts names court m sg eta =
                 "Suivant · " ++ eta
             )
          , div [ class "node-teams" ] [ text (matchLabel names m) ]
-         , div [ class "row", Html.Attributes.style "gap" "4px", Html.Attributes.style "flex-wrap" "wrap" ]
-            (launchButtons court freeCourts m.id)
          ]
+            ++ (if sg.needsRest then
+                    [ restNote ]
+
+                else
+                    []
+               )
+            ++ [ div [ class "row", Html.Attributes.style "gap" "4px", Html.Attributes.style "flex-wrap" "wrap" ]
+                    (launchButtons court freeCourts m.id)
+               ]
             ++ (if sg.needsRest then
                     [ restArea now s m ]
 
@@ -360,6 +364,32 @@ suggestNode now s freeCourts names court m sg eta =
                )
             ++ [ forfeitArea s names m ]
         )
+
+
+{-| Badge of a court: playing, waiting on rested teams, ready, or idle. -}
+laneStatus : { playing : Bool, hasQueue : Bool, nextNeedsRest : Bool } -> ( String, String )
+laneStatus lane =
+    if lane.playing then
+        ( "badge live", "En cours" )
+
+    else if lane.hasQueue && lane.nextNeedsRest then
+        ( "badge rest", "Repos" )
+
+    else if lane.hasQueue then
+        ( "badge free", "Libre" )
+
+    else
+        ( "badge idle", "Inactif" )
+
+
+{-| Why a free court is left empty, and that the organiser may override it. -}
+restNote : Html msg
+restNote =
+    p [ class "rest-note" ]
+        [ text "Une équipe sort de jouer : repos conseillé. "
+        , strong [] [ text "Démarrer" ]
+        , text " quand elles sont prêtes."
+        ]
 
 
 {-| Manual rest pause on a back-to-back suggestion: the operator starts the
