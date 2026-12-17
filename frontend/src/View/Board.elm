@@ -8,6 +8,7 @@ import Json.Decode as D
 import Time
 import Helpers exposing (..)
 import Types exposing (..)
+import View.ScoreForm exposing (scoreForm)
 
 
 
@@ -195,13 +196,7 @@ doneNode s names m =
 
         footer =
             if s.editing == Just m.id then
-                div [ class "row" ]
-                    [ input [ class "score", type_ "number", value a, onInput (SetScore m.id 0) ] []
-                    , text "-"
-                    , input [ class "score", type_ "number", value b, onInput (SetScore m.id 1) ] []
-                    , button [ onClick (Rescore m.id) ] [ text "OK" ]
-                    , button [ class "secondary", onClick CancelEdit ] [ text "✕" ]
-                    ]
+                scoreForm { matchId = m.id, scores = ( a, b ), submit = Rescore m.id, cancel = Just CancelEdit, layout = "row" }
 
             else
                 div [ class "row" ]
@@ -440,13 +435,7 @@ bracketControls s names freeCourts m =
                         Maybe.withDefault ( String.fromInt m.pointsA, String.fromInt m.pointsB )
                             (Dict.get m.id s.scores)
                 in
-                div [ class "row brk-score" ]
-                    [ input [ class "score", type_ "number", value a, onInput (SetScore m.id 0) ] []
-                    , text "-"
-                    , input [ class "score", type_ "number", value b, onInput (SetScore m.id 1) ] []
-                    , button [ onClick (Rescore m.id) ] [ text "OK" ]
-                    , button [ class "secondary", onClick CancelEdit ] [ text "✕" ]
-                    ]
+                scoreForm { matchId = m.id, scores = ( a, b ), submit = Rescore m.id, cancel = Just CancelEdit, layout = "row brk-score" }
 
               else
                 div [ class "row brk-score" ]
@@ -476,12 +465,7 @@ bracketControls s names freeCourts m =
 
               else
                 div [ class "muted", Html.Attributes.style "font-size" ".7rem" ] [ text ("Sets : " ++ setsLabel m) ]
-            , div [ class "row brk-score" ]
-                [ input [ class "score", type_ "number", placeholder "0", value a, onInput (SetScore m.id 0) ] []
-                , text "-"
-                , input [ class "score", type_ "number", placeholder "0", value b, onInput (SetScore m.id 1) ] []
-                , button [ class "secondary", onClick (SubmitScore m.id) ] [ text "OK" ]
-                ]
+            , scoreForm { matchId = m.id, scores = ( a, b ), submit = SubmitScore m.id, cancel = Nothing, layout = "row brk-score" }
             , div [ class "row", Html.Attributes.style "gap" ".25rem", Html.Attributes.style "align-items" "flex-start" ]
                 (forfeitArea s names m
                     :: button
@@ -518,12 +502,7 @@ scoreEntry s matchId =
         ( a, b ) =
             Maybe.withDefault ( "", "" ) (Dict.get matchId s.scores)
     in
-    div [ class "row" ]
-        [ input [ class "score", type_ "number", placeholder "0", value a, onInput (SetScore matchId 0) ] []
-        , text "-"
-        , input [ class "score", type_ "number", placeholder "0", value b, onInput (SetScore matchId 1) ] []
-        , button [ class "secondary", onClick (SubmitScore matchId) ] [ text "OK" ]
-        ]
+    scoreForm { matchId = matchId, scores = ( a, b ), submit = SubmitScore matchId, cancel = Nothing, layout = "row" }
 
 
 viewPending : Sel -> Dict String String -> Html Msg
