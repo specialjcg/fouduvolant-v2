@@ -80,7 +80,7 @@
     .node::before { content:""; position:absolute; top:-1rem; left:50%; transform:translateX(-50%);
       width:13px; height:13px; border-radius:50%; background:var(--faint);
       border:2px solid var(--surface); box-shadow:0 0 0 1px var(--line); }
-    .node-head { font-size:.64rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase;
+    .node-head { font-size:.78rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase;
       color:var(--muted); margin-bottom:.25rem; }
     .node-teams { font-size:.9rem; font-weight:600; margin-bottom:.4rem; }
 
@@ -100,21 +100,21 @@
     .node.suggest { border:1.5px dashed var(--success); background:rgb(16 185 129 /.05); }
     .node.suggest::before { background:var(--success); box-shadow:0 0 0 1px var(--success); }
 
-    .node.preview { opacity:.62; border-style:dashed; }
+    .node.preview { opacity:.85; border-style:dashed; }
     .node.preview::before { background:#cbd5e1; box-shadow:0 0 0 1px #cbd5e1; }
 
-    .node button { padding:.35rem .55rem; font-size:.78rem; width:100%; }
+    .node button { padding:.45rem .6rem; font-size:.85rem; width:100%; min-height:32px; }
     .node .row { gap:.25rem; flex-wrap:nowrap; }
     .node input.score { width:3.4rem; padding:.35rem .2rem; }
 
     /* forfeit: rare action behind a discreet toggle */
     .forfeit-trigger { margin-top:.4rem; }
-    .node button.forfeit-mini { width:auto; font-size:.66rem; padding:.16rem .5rem; opacity:.6; }
+    .node button.forfeit-mini { width:auto; font-size:.82rem; padding:.35rem .7rem; opacity:.8; }
     .node button.forfeit-mini:hover { opacity:1; }
     .forfeit { display:flex; flex-direction:column; gap:.25rem; margin-top:.4rem; }
-    .forfeit-label { font-size:.66rem; }
-    .node button.forfeit-btn { font-size:.74rem; padding:.3rem .4rem; white-space:normal; line-height:1.15; }
-    .node button.forfeit-cancel { font-size:.66rem; padding:.2rem .4rem; opacity:.7; }
+    .forfeit-label { font-size:.82rem; }
+    .node button.forfeit-btn { font-size:.82rem; padding:.4rem .5rem; white-space:normal; line-height:1.15; }
+    .node button.forfeit-cancel { font-size:.82rem; padding:.35rem .5rem; opacity:.8; }
 
     /* stepper nav */
     .stepper { display:flex; gap:.4rem; flex-wrap:wrap; margin-bottom:1rem; }
