@@ -13,6 +13,7 @@ import View.Pools exposing (viewPools)
 import View.Public exposing (viewPublic)
 import View.Schedule exposing (viewSchedule)
 import View.DangerConfirm exposing (dangerModal)
+import View.Flash exposing (flashView)
 import View.HeldRequest exposing (heldRequestModal)
 import View.Standings exposing (viewStandings)
 import View.Teams exposing (viewTeams)
@@ -80,6 +81,7 @@ viewAdmin model =
                     viewList model
             ]
         , dangerModal model.danger
+        , flashView model.flash
         ]
 
 

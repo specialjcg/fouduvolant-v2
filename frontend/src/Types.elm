@@ -22,6 +22,14 @@ type alias Model =
     , zone : Time.Zone
     , public : Bool
     , danger : Maybe Danger
+    , flash : Maybe Flash
+    }
+
+
+{-| A short confirmation shown after an action, hidden after a few seconds. -}
+type alias Flash =
+    { id : Int
+    , text : String
     }
 
 
@@ -233,6 +241,7 @@ type Msg
     | AskDanger Danger
     | ConfirmDanger
     | CancelDanger
+    | HideFlash Int
     | Deleted (Result ApiError ())
     | CloseT
     | GotView (Result ApiError TView)

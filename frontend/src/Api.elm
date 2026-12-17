@@ -285,7 +285,11 @@ sendScore api submission =
 {-| Re-send a score the operator confirmed. -}
 sendConfirmedScore : String -> ScoreSubmission -> Cmd Msg
 sendConfirmedScore api submission =
-    postEmpty api (scorePath submission) (scoreBody submission True)
+    Http.post
+        { url = api ++ scorePath submission
+        , body = Http.jsonBody (scoreBody submission True)
+        , expect = ApiError.expectNothing (ScoreSent submission)
+        }
 
 
 scorePath : ScoreSubmission -> String

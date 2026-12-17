@@ -13,10 +13,12 @@ import Browser
 import Dict exposing (Dict)
 import Helpers exposing (..)
 import Json.Encode as E
+import Process
 import Task
 import Time
 import Types exposing (..)
 import View exposing (view)
+import View.Flash exposing (scoreSavedText)
 import View.DangerConfirm exposing (dangerAction)
 
 
@@ -56,6 +58,7 @@ init flags =
       , tournaments = []
       , sel = Nothing
       , danger = Nothing
+      , flash = Nothing
       , newName = ""
       , err = Nothing
       , notice = Nothing
@@ -594,8 +597,16 @@ update msg model =
             , Cmd.none
             )
 
-        ScoreSent _ (Ok ()) ->
-            ( model, refresh model )
+        ScoreSent submission (Ok ()) ->
+            showFlash (scoreSavedText submission) model
+                |> Tuple.mapSecond (\hide -> Cmd.batch [ hide, refresh model ])
+
+        HideFlash id ->
+            if Maybe.map .id model.flash == Just id then
+                ( { model | flash = Nothing }, Cmd.none )
+
+            else
+                ( model, Cmd.none )
 
         ScoreSent submission (Err (NeedsConfirmation reason)) ->
             ( holdForConfirmation (HeldScore submission) reason model, Cmd.none )
@@ -780,6 +791,23 @@ refreshBoard model =
 
 
 -- SUBSCRIPTIONS
+
+
+flashDurationMs : Float
+flashDurationMs =
+    4000
+
+
+showFlash : String -> Model -> ( Model, Cmd Msg )
+showFlash message model =
+    let
+        id =
+            model.flash |> Maybe.map (.id >> (+) 1) |> Maybe.withDefault 0
+    in
+    ( { model | flash = Just { id = id, text = message } }
+    , Process.sleep flashDurationMs |> Task.perform (\_ -> HideFlash id)
+    )
+
 
 
 subscriptions : Model -> Sub Msg
