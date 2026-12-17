@@ -36,6 +36,8 @@ pub struct TournamentSummary {
     pub name: String,
     /// Current phase.
     pub phase: Phase,
+    /// Creation time, in seconds since the Unix epoch.
+    pub created_at: u64,
 }
 
 /// A team within a tournament view.

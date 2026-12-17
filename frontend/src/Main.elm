@@ -60,6 +60,7 @@ init flags =
       , danger = Nothing
       , flash = Nothing
       , newName = ""
+      , listSearch = ""
       , err = Nothing
       , wantStep = want
       , showPast = flags.showPast
@@ -102,6 +103,9 @@ update msg model =
 
             else
                 ( model, createTournament model.api model.newName )
+
+        SetListSearch search ->
+            ( { model | listSearch = search }, Cmd.none )
 
         Created (Ok id) ->
             ( { model | newName = "" }, Cmd.batch [ loadTournaments model.api, openCmds model.api id ] )

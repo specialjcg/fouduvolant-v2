@@ -2487,3 +2487,36 @@ async fn an_added_court_shows_in_the_tournament() {
         .expect("exists");
     assert_eq!(view.courts.last(), Some(&added));
 }
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn tournament_list_gives_each_creation_date() {
+    let app = App::connect(&database_url()).await;
+    app.run_migrations().await.expect("migrations");
+    let t_id = TournamentId::new();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock after 1970")
+        .as_secs();
+    app.tournament(
+        t_id,
+        TournamentCommand::Create {
+            tournament_id: t_id,
+            name: Name::parse("Dated Open").expect("valid name"),
+            pool_format: MatchFormat::BestOf1,
+            bracket_format: MatchFormat::BestOf3,
+        },
+    )
+    .await
+    .expect("create");
+
+    let listed = app.list_tournaments().await.expect("list");
+
+    let entry = listed.iter().find(|t| t.id == t_id).expect("listed");
+    assert!(
+        entry.created_at.abs_diff(now) < 120,
+        "created_at {} should be close to now {now}",
+        entry.created_at
+    );
+    app.delete_tournament(t_id).await.expect("cleanup");
+}

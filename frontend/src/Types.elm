@@ -14,6 +14,7 @@ type alias Model =
     , tournaments : List Summary
     , sel : Maybe Sel
     , newName : String
+    , listSearch : String
     , err : Maybe String
     , wantStep : Step
     , showPast : Bool
@@ -150,7 +151,7 @@ type alias StandingRow =
 
 
 type alias Summary =
-    { id : String, name : String, phase : String }
+    { id : String, name : String, phase : String, createdAt : Int }
 
 
 type alias Team =
@@ -233,6 +234,7 @@ type alias MatchV =
 type Msg
     = GotTournaments (Result ApiError (List Summary))
     | SetNewName String
+    | SetListSearch String
     | CreateTournament
     | Created (Result ApiError String)
     | OpenT String

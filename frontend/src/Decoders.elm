@@ -7,7 +7,11 @@ import Types exposing (..)
 
 summaryDec : D.Decoder Summary
 summaryDec =
-    D.map3 Summary (D.field "id" D.string) (D.field "name" D.string) (D.field "phase" D.string)
+    D.map4 Summary
+        (D.field "id" D.string)
+        (D.field "name" D.string)
+        (D.field "phase" D.string)
+        (D.field "created_at" D.int)
 
 
 teamDec : D.Decoder Team

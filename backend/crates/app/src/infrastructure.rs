@@ -35,7 +35,7 @@ pub trait EventStore {
     /// (chrono "en cours depuis").
     async fn match_start_times(&self, tournament_id: &str) -> Result<Vec<(String, i64)>, AppError>;
     /// Ids of tournaments that have been created, in global order.
-    async fn created_tournament_ids(&self) -> Result<Vec<String>, AppError>;
+    async fn created_tournaments(&self) -> Result<Vec<(String, u64)>, AppError>;
     /// Hard-delete one aggregate's events and snapshots.
     async fn delete_aggregate(&self, agg_type: &str, agg_id: &str) -> Result<(), AppError>;
     /// Hard-delete every `Match` stream belonging to a tournament.
@@ -147,9 +147,9 @@ impl EventStore for Db {
         Ok(out)
     }
 
-    async fn created_tournament_ids(&self) -> Result<Vec<String>, AppError> {
+    async fn created_tournaments(&self) -> Result<Vec<(String, u64)>, AppError> {
         let rows = sqlx::query(
-            "SELECT aggregate_id FROM events \
+            "SELECT aggregate_id, EXTRACT(EPOCH FROM created_at)::bigint AS created_at FROM events \
              WHERE aggregate_type = 'Tournament' AND event_type = 'TournamentCreated' \
              ORDER BY global_seq",
         )
@@ -157,7 +157,11 @@ impl EventStore for Db {
         .await?;
         let mut out = Vec::with_capacity(rows.len());
         for row in rows {
-            out.push(row.try_get::<String, _>("aggregate_id")?);
+            let created_at = row.try_get::<i64, _>("created_at")?;
+            out.push((
+                row.try_get::<String, _>("aggregate_id")?,
+                u64::try_from(created_at).unwrap_or_default(),
+            ));
         }
         Ok(out)
     }

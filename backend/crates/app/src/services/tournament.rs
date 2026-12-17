@@ -27,13 +27,14 @@ impl App {
     /// Returns [`AppError`] on a database or deserialization failure.
     pub async fn list_tournaments(&self) -> Result<Vec<TournamentSummary>, AppError> {
         let mut out = Vec::new();
-        for id_str in self.db.created_tournament_ids().await? {
+        for (id_str, created_at) in self.db.created_tournaments().await? {
             let id = TournamentId(id_str.parse().map_err(AppError::BadId)?);
             if let Some(view) = self.tournament_view(id).await? {
                 out.push(TournamentSummary {
                     id,
                     name: view.name,
                     phase: view.phase,
+                    created_at,
                 });
             }
         }

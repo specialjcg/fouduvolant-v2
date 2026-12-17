@@ -2,6 +2,7 @@ module DangerConfirmTest exposing (resetSuite, suite)
 
 import Expect
 import Test exposing (Test, describe, test)
+import Time
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector as Selector
@@ -15,7 +16,7 @@ import View.Pools exposing (resetTournamentButton)
 
 springCup : Types.Summary
 springCup =
-    { id = "t-1", name = "Coupe de printemps", phase = "Draft" }
+    { id = "t-1", name = "Coupe de printemps", phase = "Draft", createdAt = 0 }
 
 
 suite : Test
@@ -23,7 +24,7 @@ suite =
     describe "destructive actions ask for confirmation"
         [ test "the ✕ of a tournament asks before deleting it" <|
             \_ ->
-                tournamentRow springCup
+                tournamentRow Time.utc springCup
                     |> Query.fromHtml
                     |> Query.find [ Selector.tag "button", Selector.containing [ Selector.text "✕" ] ]
                     |> Event.simulate Event.click
