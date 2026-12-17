@@ -1,9 +1,9 @@
-module View.Teams exposing (viewTeams)
+module View.Teams exposing (editRow, newTeamForm, viewTeams)
 
 import Dict exposing (Dict)
 import Html exposing (..)
 import Html.Attributes exposing (class, disabled, placeholder, type_, value)
-import Html.Events exposing (on, onClick, onInput, preventDefaultOn)
+import Html.Events exposing (on, onClick, onInput, onSubmit, preventDefaultOn)
 import Json.Decode as D
 import Time
 import Helpers exposing (..)
@@ -14,12 +14,7 @@ viewTeams : Sel -> Html Msg
 viewTeams s =
     div [ class "panel" ]
         [ h2 [] [ text "Équipes" ]
-        , div [ class "row" ]
-            [ input [ placeholder "Nom d'équipe", value s.newTeamName, onInput SetNewTeamName ] []
-            , input [ placeholder "Participant 1", value s.newTeam, onInput SetNewTeam ] []
-            , input [ placeholder "Participant 2", value s.newTeam2, onInput SetNewTeam2 ] []
-            , button [ onClick AddTeam, disabled (String.trim s.newTeamName == "") ] [ text "+ Équipe" ]
-            ]
+        , newTeamForm { name = s.newTeamName, player1 = s.newTeam, player2 = s.newTeam2 }
         , div [ Html.Attributes.style "margin-top" ".5rem" ]
             [ Html.textarea
                 [ placeholder "Coller une liste — une équipe par ligne (ex. « Les Aigles »)"
@@ -67,12 +62,12 @@ teamRow teamEdit phase t =
 {-| Inline edit form replacing the team row: name + players + OK/Annuler. -}
 editRow : TeamEditDraft -> Html Msg
 editRow d =
-    div [ class "match row" ]
+    Html.form [ class "match row", onSubmit SaveTeamEdit ]
         [ input [ placeholder "Nom d'équipe", value d.name, onInput (\v -> SetTeamEdit { d | name = v }) ] []
         , input [ placeholder "Participant 1", value d.player1, onInput (\v -> SetTeamEdit { d | player1 = v }) ] []
         , input [ placeholder "Participant 2", value d.player2, onInput (\v -> SetTeamEdit { d | player2 = v }) ] []
-        , button [ onClick SaveTeamEdit, disabled (String.trim d.name == "") ] [ text "OK" ]
-        , button [ class "secondary", onClick CancelTeamEdit ] [ text "Annuler" ]
+        , button [ disabled (String.trim d.name == "") ] [ text "OK" ]
+        , button [ type_ "button", class "secondary", onClick CancelTeamEdit ] [ text "Annuler" ]
         ]
 
 
@@ -171,3 +166,11 @@ forfeitModal s =
                 ]
 
 
+newTeamForm : { name : String, player1 : String, player2 : String } -> Html Msg
+newTeamForm draft =
+    Html.form [ class "row", onSubmit AddTeam ]
+        [ input [ placeholder "Nom d'équipe", value draft.name, onInput SetNewTeamName ] []
+        , input [ placeholder "Participant 1", value draft.player1, onInput SetNewTeam ] []
+        , input [ placeholder "Participant 2", value draft.player2, onInput SetNewTeam2 ] []
+        , button [ disabled (String.trim draft.name == "") ] [ text "+ Équipe" ]
+        ]

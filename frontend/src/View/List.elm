@@ -1,9 +1,9 @@
-module View.List exposing (tournamentRow, viewList)
+module View.List exposing (newTournamentForm, tournamentRow, viewList)
 
 import Dict exposing (Dict)
 import Html exposing (..)
 import Html.Attributes exposing (class, disabled, placeholder, type_, value)
-import Html.Events exposing (on, onClick, onInput, preventDefaultOn)
+import Html.Events exposing (on, onClick, onInput, onSubmit, preventDefaultOn)
 import Json.Decode as D
 import Time
 import Helpers exposing (..)
@@ -15,10 +15,7 @@ viewList model =
     div []
         [ div [ class "panel" ]
             [ h2 [] [ text "Nouveau tournoi" ]
-            , div [ class "row" ]
-                [ input [ placeholder "Nom du tournoi", value model.newName, onInput SetNewName ] []
-                , button [ onClick CreateTournament ] [ text "Créer" ]
-                ]
+            , newTournamentForm model.newName
             ]
         , div [ class "panel" ]
             [ h2 [] [ text "Tournois" ]
@@ -42,3 +39,9 @@ tournamentRow t =
         ]
 
 
+newTournamentForm : String -> Html Msg
+newTournamentForm newName =
+    Html.form [ class "row", onSubmit CreateTournament ]
+        [ input [ placeholder "Nom du tournoi", value newName, onInput SetNewName ] []
+        , button [] [ text "Créer" ]
+        ]

@@ -2,7 +2,7 @@ module View.ScoreForm exposing (ScoreForm, scoreForm)
 
 import Html exposing (..)
 import Html.Attributes exposing (class, placeholder, type_, value)
-import Html.Events exposing (onClick, onInput)
+import Html.Events exposing (onClick, onInput, onSubmit)
 import Types exposing (..)
 
 
@@ -24,7 +24,7 @@ scoreForm form =
         ( a, b ) =
             form.scores
     in
-    div [ class form.layout ]
+    Html.form [ class form.layout, onSubmit form.submit ]
         ([ scoreInput form.matchId 0 a
          , text "-"
          , scoreInput form.matchId 1 b
@@ -43,17 +43,17 @@ okButton : ScoreForm -> Html Msg
 okButton form =
     case form.cancel of
         Nothing ->
-            button [ class "secondary", onClick form.submit ] [ text "OK" ]
+            button [ class "secondary" ] [ text "OK" ]
 
         Just _ ->
-            button [ onClick form.submit ] [ text "OK" ]
+            button [] [ text "OK" ]
 
 
 cancelButton : Maybe Msg -> List (Html Msg)
 cancelButton maybeCancel =
     case maybeCancel of
         Just cancel ->
-            [ button [ class "secondary", onClick cancel ] [ text "✕" ] ]
+            [ button [ type_ "button", class "secondary", onClick cancel ] [ text "✕" ] ]
 
         Nothing ->
             []

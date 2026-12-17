@@ -1,9 +1,9 @@
-module View.Pools exposing (resetTournamentButton, viewPools)
+module View.Pools exposing (courtsForm, resetTournamentButton, viewPools)
 
 import Dict exposing (Dict)
 import Html exposing (..)
 import Html.Attributes exposing (class, disabled, placeholder, type_, value)
-import Html.Events exposing (on, onClick, onInput, preventDefaultOn)
+import Html.Events exposing (on, onClick, onInput, onSubmit, preventDefaultOn)
 import Json.Decode as D
 import Time
 import Helpers exposing (..)
@@ -17,11 +17,7 @@ viewPools : Sel -> Html Msg
 viewPools s =
     div [ class "panel" ]
         [ h2 [] [ text "Poules & terrains" ]
-        , div [ class "row" ]
-            [ text "Terrains :"
-            , input [ type_ "number", class "score", value s.courts, onInput SetCourts ] []
-            , button [ class "secondary", onClick SaveCourts ] [ text "Définir" ]
-            ]
+        , courtsForm s.courts
         , h3 [] [ text "Répartition" ]
         , div [ class "row" ]
             [ button [ onClick ProposeIdealPools, disabled (List.length s.view.teams < 2) ]
@@ -373,3 +369,12 @@ courtSelect courts assigned poolId =
 resetTournamentButton : Html Msg
 resetTournamentButton =
     button [ class "danger", onClick (AskDanger ResetTournamentDanger) ] [ text "Réinitialiser (relancer à vide)" ]
+
+
+courtsForm : String -> Html Msg
+courtsForm courts =
+    Html.form [ class "row", onSubmit SaveCourts ]
+        [ text "Terrains :"
+        , input [ type_ "number", class "score", value courts, onInput SetCourts ] []
+        , button [ class "secondary" ] [ text "Définir" ]
+        ]
