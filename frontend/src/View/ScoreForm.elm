@@ -1,7 +1,7 @@
 module View.ScoreForm exposing (ScoreForm, scoreForm)
 
 import Html exposing (..)
-import Html.Attributes exposing (class, placeholder, type_, value)
+import Html.Attributes exposing (attribute, class, placeholder, type_, value)
 import Html.Events exposing (onClick, onInput, onSubmit)
 import Types exposing (..)
 
@@ -28,7 +28,7 @@ scoreForm form =
         ([ scoreInput form.matchId 0 a
          , text "-"
          , scoreInput form.matchId 1 b
-         , okButton form
+         , button [] [ text "OK" ]
          ]
             ++ cancelButton form.cancel
         )
@@ -36,17 +36,17 @@ scoreForm form =
 
 scoreInput : String -> Int -> String -> Html Msg
 scoreInput matchId side current =
-    input [ class "score", type_ "number", placeholder "0", value current, onInput (SetScore matchId side) ] []
-
-
-okButton : ScoreForm -> Html Msg
-okButton form =
-    case form.cancel of
-        Nothing ->
-            button [ class "secondary" ] [ text "OK" ]
-
-        Just _ ->
-            button [] [ text "OK" ]
+    input
+        [ class "score"
+        , type_ "text"
+        , attribute "inputmode" "numeric"
+        , attribute "pattern" "[0-9]*"
+        , attribute "autocomplete" "off"
+        , placeholder "0"
+        , value current
+        , onInput (SetScore matchId side)
+        ]
+        []
 
 
 cancelButton : Maybe Msg -> List (Html Msg)
