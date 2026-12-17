@@ -55,7 +55,8 @@
     h2 + .row, .row + .row { margin-top:.85rem; }
 
     /* COURTS — timeline horizontale par terrain */
-    .lanes { display:flex; flex-direction:column; gap:.9rem; margin-top:.9rem; }
+    .lanes { display:grid; grid-template-columns:repeat(auto-fit, minmax(400px, 1fr)); gap:.9rem; margin-top:.9rem; }
+    .lane { min-width:0; }
     .lane { background:var(--surface); border:1px solid var(--line); border-radius:var(--r-lg);
       padding:.8rem .9rem; box-shadow:var(--sh-sm); }
     .lane-head { display:flex; align-items:center; gap:.6rem; margin-bottom:.55rem; }

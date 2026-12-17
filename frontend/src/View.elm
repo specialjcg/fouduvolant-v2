@@ -1,4 +1,4 @@
-module View exposing (view)
+module View exposing (mainWidthClass, view)
 
 import Html exposing (..)
 import Html.Attributes exposing (class)
@@ -34,7 +34,7 @@ viewPublicShell model =
     div []
         [ header []
             [ h1 [] [ text "🏸 Fou du ", span [ class "accent" ] [ text "Volant" ] ] ]
-        , main_ []
+        , main_ [ class "wide" ]
             [ case model.sel of
                 Just s ->
                     viewPublic model.now model.zone s
@@ -57,7 +57,7 @@ viewAdmin model =
                 Nothing ->
                     text ""
             ]
-        , main_ [ class (mainWidthClass model.sel) ]
+        , main_ [ class (mainWidthClass (Maybe.map .step model.sel)) ]
             [ case model.err of
                 Just e ->
                     div [ class "panel err" ] [ text e ]
@@ -86,10 +86,16 @@ viewAdmin model =
 
 
 
-{-| The bracket needs the whole screen width; other steps keep a readable column. -}
-mainWidthClass : Maybe Sel -> String
-mainWidthClass sel =
-    case Maybe.map .step sel of
+{-| Courts, forecast and bracket need the whole screen width; other steps keep a readable column. -}
+mainWidthClass : Maybe Step -> String
+mainWidthClass step =
+    case step of
+        Just StepBoard ->
+            "wide"
+
+        Just StepSchedule ->
+            "wide"
+
         Just StepFinals ->
             "wide"
 
