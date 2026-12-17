@@ -12,6 +12,15 @@ dangerAction danger =
         DeleteTournamentDanger tournament ->
             DeleteTournament tournament.id
 
+        ResetTournamentDanger ->
+            ResetTournament
+
+        ResetBracketDanger ->
+            ResetBracket
+
+        ResetMatchDanger matchId ->
+            ResetMatch matchId
+
 
 type alias Wording =
     { title : String
@@ -27,6 +36,24 @@ describe danger =
             { title = "Supprimer le tournoi ?"
             , body = [ strong [] [ text tournament.name ], text " sera effacé avec ses équipes et tous ses scores." ]
             , confirmLabel = "Supprimer"
+            }
+
+        ResetTournamentDanger ->
+            { title = "Réinitialiser le tournoi ?"
+            , body = [ text "Tous les matchs et tous les scores seront effacés ; le tournoi repart en préparation." ]
+            , confirmLabel = "Tout réinitialiser"
+            }
+
+        ResetBracketDanger ->
+            { title = "Réinitialiser le tableau final ?"
+            , body = [ text "Le tableau et tous ses scores seront effacés ; le tournoi revient aux poules." ]
+            , confirmLabel = "Réinitialiser le tableau"
+            }
+
+        ResetMatchDanger _ ->
+            { title = "Réinitialiser ce match ?"
+            , body = [ text "Son score sera effacé et les matchs suivants du tableau qui en dépendent seront remis à zéro." ]
+            , confirmLabel = "Réinitialiser le match"
             }
 
 

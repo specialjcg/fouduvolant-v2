@@ -1,4 +1,4 @@
-module View.Pools exposing (viewPools)
+module View.Pools exposing (resetTournamentButton, viewPools)
 
 import Dict exposing (Dict)
 import Html exposing (..)
@@ -70,7 +70,7 @@ viewPools s =
                 ]
                 [ text "Lancer les poules" ]
             , button [ class "secondary", onClick (GoStep StepBoard) ] [ text "Terrains →" ]
-            , button [ class "danger", onClick ResetTournament ] [ text "Réinitialiser (relancer à vide)" ]
+            , resetTournamentButton
             ]
         , printSheets s
         ]
@@ -370,3 +370,6 @@ courtSelect courts assigned poolId =
         )
 
 
+resetTournamentButton : Html Msg
+resetTournamentButton =
+    button [ class "danger", onClick (AskDanger ResetTournamentDanger) ] [ text "Réinitialiser (relancer à vide)" ]

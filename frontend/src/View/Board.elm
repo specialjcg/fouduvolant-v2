@@ -1,4 +1,4 @@
-module View.Board exposing (addCourtButton, bracketControls, courtPicker, courtQueue, launchButtons, viewBoard)
+module View.Board exposing (addCourtButton, resetMatchButton, bracketControls, courtPicker, courtQueue, launchButtons, viewBoard)
 
 import Dict exposing (Dict)
 import Html exposing (..)
@@ -216,7 +216,7 @@ doneNode s names m =
                         ]
                         :: button [ class "secondary", onClick (EditScore m.id m.pointsA m.pointsB) ] [ text "✎" ]
                         :: (if m.pool == Nothing then
-                                [ button [ class "secondary", onClick (ResetMatch m.id), Html.Attributes.title "Réinitialiser ce match" ] [ text "↺" ] ]
+                                [ resetMatchButton m.id ]
 
                             else
                                 []
@@ -460,7 +460,7 @@ bracketControls s names freeCourts m =
                             )
                         ]
                     , button [ class "secondary", onClick (EditScore m.id m.pointsA m.pointsB) ] [ text "✎" ]
-                    , button [ class "secondary", onClick (ResetMatch m.id), Html.Attributes.title "Réinitialiser ce match" ] [ text "↺" ]
+                    , resetMatchButton m.id
                     ]
             , bwfWarning m
             ]
@@ -591,3 +591,8 @@ pendingRow poolNames names freeCourts m =
                     freeCourts
             )
         ]
+
+
+resetMatchButton : String -> Html Msg
+resetMatchButton matchId =
+    button [ class "secondary", onClick (AskDanger (ResetMatchDanger matchId)), Html.Attributes.title "Réinitialiser ce match" ] [ text "↺" ]

@@ -1,4 +1,4 @@
-module DangerConfirmTest exposing (suite)
+module DangerConfirmTest exposing (resetSuite, suite)
 
 import Expect
 import Test exposing (Test, describe, test)
@@ -7,7 +7,10 @@ import Test.Html.Query as Query
 import Test.Html.Selector as Selector
 import Types exposing (Danger(..), Msg(..))
 import View.DangerConfirm exposing (dangerAction, dangerModal)
+import View.Board exposing (resetMatchButton)
+import View.Bracket exposing (resetBracketButton)
 import View.List exposing (tournamentRow)
+import View.Pools exposing (resetTournamentButton)
 
 
 springCup : Types.Summary
@@ -53,4 +56,45 @@ suite =
             \_ ->
                 dangerAction (DeleteTournamentDanger springCup)
                     |> Expect.equal (DeleteTournament "t-1")
+        ]
+
+
+resetSuite : Test
+resetSuite =
+    describe "resets ask for confirmation"
+        [ test "resetting the tournament asks first" <|
+            \_ ->
+                resetTournamentButton
+                    |> Query.fromHtml
+                    |> Event.simulate Event.click
+                    |> Event.expect (AskDanger ResetTournamentDanger)
+        , test "resetting the bracket asks first" <|
+            \_ ->
+                resetBracketButton
+                    |> Query.fromHtml
+                    |> Event.simulate Event.click
+                    |> Event.expect (AskDanger ResetBracketDanger)
+        , test "resetting a match asks first" <|
+            \_ ->
+                resetMatchButton "m-7"
+                    |> Query.fromHtml
+                    |> Event.simulate Event.click
+                    |> Event.expect (AskDanger (ResetMatchDanger "m-7"))
+        , test "a confirmed tournament reset resets the tournament" <|
+            \_ ->
+                dangerAction ResetTournamentDanger
+                    |> Expect.equal ResetTournament
+        , test "a confirmed bracket reset resets the bracket" <|
+            \_ ->
+                dangerAction ResetBracketDanger
+                    |> Expect.equal ResetBracket
+        , test "a confirmed match reset resets that match" <|
+            \_ ->
+                dangerAction (ResetMatchDanger "m-7")
+                    |> Expect.equal (ResetMatch "m-7")
+        , test "the tournament reset warns that every score is lost" <|
+            \_ ->
+                dangerModal (Just ResetTournamentDanger)
+                    |> Query.fromHtml
+                    |> Query.has [ Selector.text "tous les scores" ]
         ]

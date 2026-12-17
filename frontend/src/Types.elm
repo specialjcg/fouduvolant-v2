@@ -28,6 +28,9 @@ type alias Model =
 {-| An irreversible action held until the organiser confirms it. -}
 type Danger
     = DeleteTournamentDanger Summary
+    | ResetTournamentDanger
+    | ResetBracketDanger
+    | ResetMatchDanger String
 
 
 {-| State of the currently selected tournament. -}

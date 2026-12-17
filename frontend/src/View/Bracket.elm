@@ -1,4 +1,4 @@
-module View.Bracket exposing (viewBracket)
+module View.Bracket exposing (resetBracketButton, viewBracket)
 
 import Dict exposing (Dict)
 import Html exposing (..)
@@ -30,7 +30,7 @@ viewBracket s =
                 []
             , button [ onClick GenBracket ] [ text "Générer" ]
             , button [ class "secondary", onClick AdvanceBracket ] [ text "Avancer" ]
-            , button [ class "danger", onClick ResetBracket ] [ text "Réinitialiser le bracket" ]
+            , resetBracketButton
             , span [ class "muted", Html.Attributes.style "margin-left" ".5rem" ] [ text "Tout :" ]
             , button
                 [ class
@@ -486,3 +486,6 @@ seedRow team winner =
         [ span [ class "nm" ] [ text (Maybe.withDefault "" team) ] ]
 
 
+resetBracketButton : Html Msg
+resetBracketButton =
+    button [ class "danger", onClick (AskDanger ResetBracketDanger) ] [ text "Réinitialiser le bracket" ]
