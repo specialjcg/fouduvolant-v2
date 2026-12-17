@@ -12,6 +12,7 @@ import View.List exposing (viewList)
 import View.Pools exposing (viewPools)
 import View.Public exposing (viewPublic)
 import View.Schedule exposing (viewSchedule)
+import View.DangerConfirm exposing (dangerModal)
 import View.HeldRequest exposing (heldRequestModal)
 import View.Standings exposing (viewStandings)
 import View.Teams exposing (viewTeams)
@@ -78,6 +79,7 @@ viewAdmin model =
                 Nothing ->
                     viewList model
             ]
+        , dangerModal model.danger
         ]
 
 

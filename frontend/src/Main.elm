@@ -17,6 +17,7 @@ import Task
 import Time
 import Types exposing (..)
 import View exposing (view)
+import View.DangerConfirm exposing (dangerAction)
 
 
 
@@ -54,6 +55,7 @@ init flags =
     ( { api = flags.apiBase
       , tournaments = []
       , sel = Nothing
+      , danger = Nothing
       , newName = ""
       , err = Nothing
       , notice = Nothing
@@ -110,6 +112,20 @@ update msg model =
 
         DeleteTournament id ->
             ( model, deleteTournament model.api id )
+
+        AskDanger danger ->
+            ( { model | danger = Just danger }, Cmd.none )
+
+        ConfirmDanger ->
+            case model.danger of
+                Just danger ->
+                    update (dangerAction danger) { model | danger = Nothing }
+
+                Nothing ->
+                    ( model, Cmd.none )
+
+        CancelDanger ->
+            ( { model | danger = Nothing }, Cmd.none )
 
         Deleted _ ->
             ( model, loadTournaments model.api )

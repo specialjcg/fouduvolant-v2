@@ -1,4 +1,4 @@
-module View.List exposing (viewList)
+module View.List exposing (tournamentRow, viewList)
 
 import Dict exposing (Dict)
 import Html exposing (..)
@@ -38,7 +38,7 @@ tournamentRow t =
             [ a [ onClick (OpenT t.id) ] [ text t.name ]
             , span [ class "pill" ] [ text (phaseLabel t.phase) ]
             ]
-        , button [ class "secondary", onClick (DeleteTournament t.id) ] [ text "✕" ]
+        , button [ class "secondary", onClick (AskDanger (DeleteTournamentDanger t)), Html.Attributes.title "Supprimer ce tournoi" ] [ text "✕" ]
         ]
 
 

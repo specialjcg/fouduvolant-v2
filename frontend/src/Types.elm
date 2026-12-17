@@ -21,7 +21,13 @@ type alias Model =
     , now : Time.Posix
     , zone : Time.Zone
     , public : Bool
+    , danger : Maybe Danger
     }
+
+
+{-| An irreversible action held until the organiser confirms it. -}
+type Danger
+    = DeleteTournamentDanger Summary
 
 
 {-| State of the currently selected tournament. -}
@@ -221,6 +227,9 @@ type Msg
     | Created (Result ApiError String)
     | OpenT String
     | DeleteTournament String
+    | AskDanger Danger
+    | ConfirmDanger
+    | CancelDanger
     | Deleted (Result ApiError ())
     | CloseT
     | GotView (Result ApiError TView)
