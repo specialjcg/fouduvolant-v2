@@ -166,6 +166,16 @@
     .flash { position:fixed; left:50%; bottom:1.5rem; transform:translateX(-50%); z-index:1100;
       background:var(--fg); color:var(--surface); padding:.7rem 1.2rem; border-radius:.6rem;
       font-weight:600; box-shadow:0 6px 24px rgba(0,0,0,.25); }
+    /* PUBLIC — big screen on the hall wall, readable from ~5 m */
+    .public-courts { display:grid; grid-template-columns:repeat(auto-fit, minmax(340px, 1fr)); gap:1rem; margin:1rem 0; }
+    .public-court { background:var(--surface); border:1px solid var(--line); border-radius:var(--r-lg);
+      padding:1.2rem 1.4rem; box-shadow:var(--sh-sm); }
+    .public-court-name { font-size:1.6rem; font-weight:800; color:var(--primary); text-transform:uppercase; letter-spacing:.03em; }
+    .public-live { margin-top:.6rem; font-size:2.4rem; font-weight:800; line-height:1.15; }
+    .public-live.public-free { color:var(--faint); }
+    .public-vs { font-size:1.1rem; font-weight:600; color:var(--muted); margin:.15rem 0; }
+    .public-next { margin-top:1rem; padding-top:.8rem; border-top:1px solid var(--line); font-size:1.7rem; font-weight:700; color:var(--muted); line-height:1.2; }
+    .public-next-label { display:block; font-size:1.1rem; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--success); margin-bottom:.3rem; }
     input.score { width:4rem; text-align:center; font-weight:700; font-size:1.1rem; }
 
     a { color:var(--primary); cursor:pointer; text-decoration:none; font-weight:600; }
