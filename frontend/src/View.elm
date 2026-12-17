@@ -13,7 +13,7 @@ import View.Pools exposing (viewPools)
 import View.Public exposing (viewPublic)
 import View.Schedule exposing (viewSchedule)
 import View.DangerConfirm exposing (dangerModal)
-import View.Flash exposing (flashView)
+import View.Flash exposing (errorBanner, flashView)
 import View.HeldRequest exposing (heldRequestModal)
 import View.Standings exposing (viewStandings)
 import View.Teams exposing (viewTeams)
@@ -58,19 +58,7 @@ viewAdmin model =
                     text ""
             ]
         , main_ [ class (mainWidthClass (Maybe.map .step model.sel)) ]
-            [ case model.err of
-                Just e ->
-                    div [ class "panel err" ] [ text e ]
-
-                Nothing ->
-                    text ""
-            , case model.notice of
-                Just notice ->
-                    div [ class "panel muted" ] [ text notice ]
-
-                Nothing ->
-                    text ""
-            , case model.sel of
+            [ case model.sel of
                 Just s ->
                     div []
                         [ viewTournament model.showPast model.now model.zone s
@@ -82,6 +70,7 @@ viewAdmin model =
             ]
         , dangerModal model.danger
         , flashView model.flash
+        , errorBanner model.err
         ]
 
 

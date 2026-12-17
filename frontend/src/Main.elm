@@ -61,7 +61,6 @@ init flags =
       , flash = Nothing
       , newName = ""
       , err = Nothing
-      , notice = Nothing
       , wantStep = want
       , showPast = flags.showPast
       , now = Time.millisToPosix 0
@@ -473,9 +472,13 @@ update msg model =
             withSel model (\s -> ( model, dispatch model.api s.id ))
 
         Dispatched (Ok result) ->
-            ( { model | notice = Maybe.andThen (\s -> dispatchNotice s.board result) model.sel }
-            , refresh model
-            )
+            case Maybe.andThen (\s -> dispatchNotice s.board result) model.sel of
+                Just notice ->
+                    showFlash notice model
+                        |> Tuple.mapSecond (\hide -> Cmd.batch [ hide, refresh model ])
+
+                Nothing ->
+                    ( model, refresh model )
 
         Dispatched (Err e) ->
             ( { model | err = Just (ApiError.toMessage e) }, Cmd.none )
@@ -601,6 +604,9 @@ update msg model =
             showFlash (scoreSavedText submission) model
                 |> Tuple.mapSecond (\hide -> Cmd.batch [ hide, refresh model ])
 
+        DismissError ->
+            ( { model | err = Nothing }, Cmd.none )
+
         HideFlash id ->
             if Maybe.map .id model.flash == Just id then
                 ( { model | flash = Nothing }, Cmd.none )
@@ -640,7 +646,7 @@ update msg model =
             ( mapSel restoreHeldRequest model, Cmd.none )
 
         Mutated (Ok _) ->
-            ( { model | err = Nothing, notice = Nothing }, refresh model )
+            ( { model | err = Nothing }, refresh model )
 
         Mutated (Err e) ->
             ( { model | err = Just (ApiError.toMessage e) }, refresh model )

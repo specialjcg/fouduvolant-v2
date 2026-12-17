@@ -15,7 +15,6 @@ type alias Model =
     , sel : Maybe Sel
     , newName : String
     , err : Maybe String
-    , notice : Maybe String
     , wantStep : Step
     , showPast : Bool
     , now : Time.Posix
@@ -242,6 +241,7 @@ type Msg
     | ConfirmDanger
     | CancelDanger
     | HideFlash Int
+    | DismissError
     | Deleted (Result ApiError ())
     | CloseT
     | GotView (Result ApiError TView)
