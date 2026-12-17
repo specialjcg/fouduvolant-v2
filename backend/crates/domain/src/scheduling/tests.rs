@@ -340,3 +340,97 @@
 
         assert_eq!(decision.to_start, vec![(first.id, court(1))]);
     }
+
+    fn pending_per_court(forecast: &[(CourtId, Vec<MatchId>)], matches: &[MatchView]) -> Vec<usize> {
+        forecast
+            .iter()
+            .map(|(_, ids)| {
+                ids.iter()
+                    .filter(|id| {
+                        matches
+                            .iter()
+                            .any(|m| m.id == **id && m.status == SchedStatus::Pending)
+                    })
+                    .count()
+            })
+            .collect()
+    }
+
+    fn waiting_matches(seqs: std::ops::Range<u32>, pool_of: impl Fn(u32) -> PoolId) -> Vec<MatchView> {
+        seqs.map(|seq| {
+            let first_team = u128::from(seq) * 10;
+            pending_match(seq, pool_of(seq), team(first_team), team(first_team + 1))
+        })
+        .collect()
+    }
+
+    #[test]
+    fn forecast_spreads_waiting_matches_over_every_court_without_pins() {
+        let courts = vec![court(1), court(2), court(3)];
+        let matches = waiting_matches(0..6, |seq| pool(u128::from(seq % 2) + 1));
+
+        let fc = forecast(&matches, &courts, &HashMap::new());
+
+        assert_eq!(pending_per_court(&fc, &matches), vec![2, 2, 2]);
+    }
+
+    #[test]
+    fn forecast_keeps_pinned_pools_on_their_court() {
+        let courts = vec![court(1), court(2), court(3)];
+        let matches = waiting_matches(0..4, |_| pool(1));
+        let pins = HashMap::from([(pool(1), court(2))]);
+
+        let fc = forecast(&matches, &courts, &pins);
+
+        assert_eq!(pending_per_court(&fc, &matches), vec![0, 4, 0]);
+    }
+
+    #[test]
+    fn forecast_counts_the_match_in_progress_when_spreading() {
+        let courts = vec![court(1), court(2)];
+        let mut playing = pending_match(0, pool(1), team(1), team(2));
+        playing.status = SchedStatus::Playing;
+        playing.court = Some(court(1));
+        let matches: Vec<MatchView> = std::iter::once(playing)
+            .chain(waiting_matches(1..4, |_| pool(1)))
+            .collect();
+
+        let fc = forecast(&matches, &courts, &HashMap::new());
+
+        assert_eq!(pending_per_court(&fc, &matches), vec![1, 2]);
+    }
+
+    #[test]
+    fn forecast_breaks_ties_in_favour_of_the_pool_home_court() {
+        // The big pool gets court 1 by default, the small one court 2: the first
+        // match, from the small pool, goes home to court 2 when both are empty.
+        let courts = vec![court(1), court(2)];
+        let matches = waiting_matches(0..4, |seq| if seq == 0 { pool(2) } else { pool(1) });
+
+        let fc = forecast(&matches, &courts, &HashMap::new());
+
+        let court2 = fc.iter().find(|(c, _)| *c == court(2)).expect("court 2");
+        assert!(court2.1.contains(&matches[0].id));
+    }
+
+    #[test]
+    fn forecast_leaves_a_waiting_match_already_sent_to_a_court_there() {
+        let courts = vec![court(1), court(2)];
+        let mut sent = pending_match(0, pool(1), team(1), team(2));
+        sent.court = Some(court(2));
+
+        let fc = forecast(std::slice::from_ref(&sent), &courts, &HashMap::new());
+
+        assert_eq!(pending_per_court(&fc, &[sent]), vec![0, 1]);
+    }
+
+    #[test]
+    fn forecast_spreads_matches_when_the_only_pin_is_stale() {
+        let courts = vec![court(1), court(2)];
+        let matches = waiting_matches(0..2, |_| pool(1));
+        let stale_pin = HashMap::from([(pool(999), court(1))]);
+
+        let fc = forecast(&matches, &courts, &stale_pin);
+
+        assert_eq!(pending_per_court(&fc, &matches), vec![1, 1]);
+    }

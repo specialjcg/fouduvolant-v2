@@ -213,8 +213,19 @@ pub fn forecast(
         }
     }
 
-    let court_of = |m: &MatchView| -> Option<CourtId> {
+    let has_pins = pool_court_map
+        .iter()
+        .any(|(p, c)| present.contains(p) && court_set.contains(c));
+    let home_court = |m: &MatchView| -> Option<CourtId> {
         m.court.or_else(|| m.pool.and_then(|p| map.get(&p).copied()))
+    };
+    let spread = if has_pins {
+        HashMap::new()
+    } else {
+        spread_unplaced_matches(matches, courts, &home_court)
+    };
+    let court_of = |m: &MatchView| -> Option<CourtId> {
+        spread.get(&m.id).copied().or_else(|| home_court(m))
     };
     let rank = |m: &MatchView| -> (u8, u32) {
         match m.status {
@@ -233,6 +244,46 @@ pub fn forecast(
             (court, ms.into_iter().map(|m| m.id).collect())
         })
         .collect()
+}
+
+/// Without pinned pools any free court serves any pool, so the waiting matches
+/// not yet tied to a court go, in creation order, to the court with the
+/// shortest queue (the match in progress included); ties prefer the pool's
+/// home court, then court order.
+fn spread_unplaced_matches(
+    matches: &[MatchView],
+    courts: &[CourtId],
+    home_court: &impl Fn(&MatchView) -> Option<CourtId>,
+) -> HashMap<MatchId, CourtId> {
+    let mut queue_length: HashMap<CourtId, usize> = courts.iter().map(|&c| (c, 0)).collect();
+    for m in matches {
+        if let (Some(c), false) = (m.court, m.status == SchedStatus::Done) {
+            if let Some(length) = queue_length.get_mut(&c) {
+                *length += 1;
+            }
+        }
+    }
+
+    let mut unplaced: Vec<&MatchView> = matches
+        .iter()
+        .filter(|m| m.status == SchedStatus::Pending && m.court.is_none())
+        .collect();
+    unplaced.sort_by_key(|m| m.seq);
+
+    let mut spread = HashMap::new();
+    for m in unplaced {
+        let home = home_court(m);
+        let shortest = courts
+            .iter()
+            .enumerate()
+            .min_by_key(|&(position, c)| (queue_length[c], Some(*c) != home, position))
+            .map(|(_, &c)| c);
+        if let Some(c) = shortest {
+            *queue_length.entry(c).or_default() += 1;
+            spread.insert(m.id, c);
+        }
+    }
+    spread
 }
 
 /// Compute the dispatch plan for every court.
