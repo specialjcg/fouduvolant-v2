@@ -1,4 +1,4 @@
-module View.Pools exposing (courtsForm, resetTournamentButton, viewPools)
+module View.Pools exposing (courtsForm, courtsSection, distributionSection, resetTournamentButton, viewPools)
 
 import Dict exposing (Dict)
 import Html exposing (..)
@@ -17,21 +17,8 @@ viewPools : Sel -> Html Msg
 viewPools s =
     div [ class "panel" ]
         [ h2 [] [ text "Poules & terrains" ]
-        , courtsForm s.courts
-        , h3 [] [ text "Répartition" ]
-        , div [ class "row" ]
-            [ button [ onClick ProposeIdealPools, disabled (List.length s.view.teams < 2) ]
-                [ text ("Proposer l'idéal (" ++ plural (suggestPools (List.length s.view.teams)) "poule" "poules" ++ ")") ]
-            , span [ class "muted" ] [ text "ou" ]
-            , text "Nombre de poules :"
-            , input [ type_ "number", class "score", value s.numPools, onInput SetNumPools ] []
-            , button [ class "secondary", onClick AutoPools, disabled (List.length s.view.teams < 2) ]
-                [ text "Répartir" ]
-            , button [ class "secondary", onClick ShufflePools, disabled (List.length s.view.teams < 2) ]
-                [ text "🔀 Mélanger" ]
-            , button [ class "secondary", onClick PrintPools, disabled (List.isEmpty s.view.pools) ]
-                [ text "🖨 Imprimer" ]
-            ]
+        , courtsSection s.view.phase s.courts
+        , distributionSection s.view.phase (List.length s.view.teams) s.numPools
         , if List.isEmpty s.view.pools then
             p [ class "muted" ] [ text "Aucune poule. Répartis les équipes ci-dessus." ]
 
@@ -60,16 +47,53 @@ viewPools s =
                     )
                 ]
         , div [ class "row", Html.Attributes.style "margin-top" "1rem" ]
-            [ button
-                [ onClick StartPools
-                , disabled (List.isEmpty s.view.pools || List.isEmpty s.view.courts)
-                ]
-                [ text "Lancer les poules" ]
+            [ if s.view.phase == "Draft" then
+                button
+                    [ onClick StartPools
+                    , disabled (List.isEmpty s.view.pools || List.isEmpty s.view.courts)
+                    ]
+                    [ text "Lancer les poules" ]
+
+              else
+                text ""
             , button [ class "secondary", onClick (GoStep StepBoard) ] [ text "Terrains →" ]
+            , button [ class "secondary", onClick PrintPools, disabled (List.isEmpty s.view.pools) ]
+                [ text "🖨 Imprimer" ]
             , resetTournamentButton
             ]
         , printSheets s
         ]
+
+
+courtsSection : String -> String -> Html Msg
+courtsSection phase courts =
+    if phase == "Draft" then
+        courtsForm courts
+
+    else
+        text ""
+
+
+distributionSection : String -> Int -> String -> Html Msg
+distributionSection phase teamCount numPools =
+    if phase /= "Draft" then
+        text ""
+
+    else
+        div []
+            [ h3 [] [ text "Répartition" ]
+            , div [ class "row" ]
+                [ button [ onClick ProposeIdealPools, disabled (teamCount < 2) ]
+                    [ text ("Proposer l'idéal (" ++ plural (suggestPools teamCount) "poule" "poules" ++ ")") ]
+                , span [ class "muted" ] [ text "ou" ]
+                , text "Nombre de poules :"
+                , input [ type_ "number", class "score", value numPools, onInput SetNumPools ] []
+                , button [ class "secondary", onClick AutoPools, disabled (teamCount < 2) ]
+                    [ text "Répartir" ]
+                , button [ class "secondary", onClick ShufflePools, disabled (teamCount < 2) ]
+                    [ text "🔀 Mélanger" ]
+                ]
+            ]
 
 
 {-| Hidden on screen; the only content visible under @media print (index.html).

@@ -203,3 +203,21 @@ clockAt zone base etaMin =
             String.padLeft 2 '0' (String.fromInt n)
     in
     pad (Time.toHour zone p) ++ "h" ++ pad (Time.toMinute zone p)
+
+
+stepAfterPhaseChange : String -> String -> Step -> Step
+stepAfterPhaseChange previousPhase newPhase step =
+    if previousPhase == "Draft" && newPhase == "PoolPhase" then
+        StepBoard
+
+    else
+        step
+
+
+canRedoPools : String -> List MatchV -> Bool
+canRedoPools phase matches =
+    let
+        poolMatches =
+            List.filter (\m -> m.pool /= Nothing) matches
+    in
+    phase == "PoolPhase" && not (List.isEmpty poolMatches) && not (List.any (\m -> m.status == "Done") poolMatches)

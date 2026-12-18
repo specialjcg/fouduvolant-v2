@@ -20,7 +20,7 @@ viewBoard now zone showPast s names =
             [ h2 [] [ text "Terrains" ]
             , button [ onClick Dispatch ] [ text "⟳ Dispatch auto" ]
             , addCourtButton s.view.phase
-            , if s.view.phase == "PoolPhase" && not (List.any (\m -> m.pool /= Nothing && m.status == "Done") s.board.matches) then
+            , if canRedoPools s.view.phase s.board.matches then
                 button [ class "danger", onClick RedoPools ] [ text "Refaire les poules" ]
 
               else

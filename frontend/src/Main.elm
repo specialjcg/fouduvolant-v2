@@ -667,7 +667,7 @@ mergeView : Step -> Maybe Sel -> TView -> Sel
 mergeView wantStep prev v =
     case prev of
         Just s ->
-            { s | view = v }
+            { s | view = v, step = stepAfterPhaseChange s.view.phase v.phase s.step }
 
         Nothing ->
             { id = v.id

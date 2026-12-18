@@ -149,7 +149,7 @@ stepper active =
     in
     div [ class "stepper" ]
         [ item StepTeams "1 · Équipes"
-        , item StepPools "2 · Poules"
+        , item StepPools "2 · Poules & terrains"
         , item StepBoard "3 · Terrains"
         , item StepSchedule "4 · Prévisionnel"
         , item StepFinals "5 · Finales"
