@@ -275,94 +275,7 @@ impl App {
         id: TournamentId,
     ) -> Result<Option<TournamentView>, AppError> {
         let events = self.tournament_events(id).await?;
-        if events.is_empty() {
-            return Ok(None);
-        }
-        let mut view = TournamentView {
-            id,
-            name: String::new(),
-            phase: Phase::NotCreated,
-            teams: Vec::new(),
-            pools: Vec::new(),
-            courts: Vec::new(),
-            pool_courts: Vec::new(),
-            pool_format: MatchFormat::BestOf1,
-            bracket_format: MatchFormat::BestOf3,
-            bracket_round_formats: std::collections::HashMap::new(),
-        };
-        for ev in events {
-            match ev {
-                TournamentEvent::Created {
-                    name,
-                    pool_format,
-                    bracket_format,
-                    ..
-                } => {
-                    view.name = name;
-                    view.phase = Phase::Draft;
-                    view.pool_format = pool_format;
-                    view.bracket_format = bracket_format;
-                }
-                TournamentEvent::TeamRegistered {
-                    team_id,
-                    name,
-                    player1,
-                    player2,
-                } => {
-                    view.teams.push(TeamView {
-                        id: team_id,
-                        name,
-                        player1,
-                        player2,
-                        forfeited: false,
-                    });
-                }
-                TournamentEvent::TeamEdited {
-                    team_id,
-                    name,
-                    player1,
-                    player2,
-                } => {
-                    if let Some(t) = view.teams.iter_mut().find(|t| t.id == team_id) {
-                        t.name = name;
-                        t.player1 = player1;
-                        t.player2 = player2;
-                    }
-                }
-                TournamentEvent::TeamRemoved { team_id } => {
-                    view.teams.retain(|t| t.id != team_id);
-                }
-                TournamentEvent::TeamForfeited { team_id } => {
-                    if let Some(t) = view.teams.iter_mut().find(|t| t.id == team_id) {
-                        t.forfeited = true;
-                    }
-                }
-                TournamentEvent::PoolsGenerated { pools } => {
-                    // Regenerating pools drops pins for pools that no longer exist.
-                    let ids: std::collections::HashSet<_> = pools.iter().map(|p| p.id).collect();
-                    view.pool_courts.retain(|pc| ids.contains(&pc.pool));
-                    view.pools = pools;
-                }
-                TournamentEvent::CourtsConfigured { courts } => view.courts = courts,
-                TournamentEvent::CourtAdded { court_id } => view.courts.push(court_id),
-                TournamentEvent::PoolCourtAssigned { pool_id, court_id } => {
-                    view.pool_courts.retain(|pc| pc.pool != pool_id);
-                    view.pool_courts.push(PoolCourtView {
-                        pool: pool_id,
-                        court: court_id,
-                    });
-                }
-                TournamentEvent::PoolPhaseStarted => view.phase = Phase::PoolPhase,
-                TournamentEvent::BracketPhaseStarted => view.phase = Phase::BracketPhase,
-                TournamentEvent::PoolPhaseReopened => view.phase = Phase::PoolPhase,
-                TournamentEvent::DraftReopened => view.phase = Phase::Draft,
-                TournamentEvent::BracketFormatSet { format } => view.bracket_format = format,
-                TournamentEvent::BracketRoundFormatSet { round_size, format } => {
-                    view.bracket_round_formats.insert(round_size, format);
-                }
-            }
-        }
-        Ok(Some(view))
+        Ok(fold_tournament_view(id, events))
     }
 
     /// Manual pool→court assignments, folded from the tournament events.
@@ -492,4 +405,97 @@ pub enum AppError {
     /// confirm it explicitly before it is carried out.
     #[error("{0}")]
     NeedsConfirmation(String),
+}
+
+/// Fold a tournament's event stream into a [`TournamentView`];
+/// `None` when the stream is empty (no such tournament).
+fn fold_tournament_view(id: TournamentId, events: Vec<TournamentEvent>) -> Option<TournamentView> {
+    if events.is_empty() {
+        return None;
+    }
+    let mut view = TournamentView {
+        id,
+        name: String::new(),
+        phase: Phase::NotCreated,
+        teams: Vec::new(),
+        pools: Vec::new(),
+        courts: Vec::new(),
+        pool_courts: Vec::new(),
+        pool_format: MatchFormat::BestOf1,
+        bracket_format: MatchFormat::BestOf3,
+        bracket_round_formats: std::collections::HashMap::new(),
+    };
+    for ev in events {
+        match ev {
+            TournamentEvent::Created {
+                name,
+                pool_format,
+                bracket_format,
+                ..
+            } => {
+                view.name = name;
+                view.phase = Phase::Draft;
+                view.pool_format = pool_format;
+                view.bracket_format = bracket_format;
+            }
+            TournamentEvent::TeamRegistered {
+                team_id,
+                name,
+                player1,
+                player2,
+            } => {
+                view.teams.push(TeamView {
+                    id: team_id,
+                    name,
+                    player1,
+                    player2,
+                    forfeited: false,
+                });
+            }
+            TournamentEvent::TeamEdited {
+                team_id,
+                name,
+                player1,
+                player2,
+            } => {
+                if let Some(t) = view.teams.iter_mut().find(|t| t.id == team_id) {
+                    t.name = name;
+                    t.player1 = player1;
+                    t.player2 = player2;
+                }
+            }
+            TournamentEvent::TeamRemoved { team_id } => {
+                view.teams.retain(|t| t.id != team_id);
+            }
+            TournamentEvent::TeamForfeited { team_id } => {
+                if let Some(t) = view.teams.iter_mut().find(|t| t.id == team_id) {
+                    t.forfeited = true;
+                }
+            }
+            TournamentEvent::PoolsGenerated { pools } => {
+                // Regenerating pools drops pins for pools that no longer exist.
+                let ids: std::collections::HashSet<_> = pools.iter().map(|p| p.id).collect();
+                view.pool_courts.retain(|pc| ids.contains(&pc.pool));
+                view.pools = pools;
+            }
+            TournamentEvent::CourtsConfigured { courts } => view.courts = courts,
+            TournamentEvent::CourtAdded { court_id } => view.courts.push(court_id),
+            TournamentEvent::PoolCourtAssigned { pool_id, court_id } => {
+                view.pool_courts.retain(|pc| pc.pool != pool_id);
+                view.pool_courts.push(PoolCourtView {
+                    pool: pool_id,
+                    court: court_id,
+                });
+            }
+            TournamentEvent::PoolPhaseStarted => view.phase = Phase::PoolPhase,
+            TournamentEvent::BracketPhaseStarted => view.phase = Phase::BracketPhase,
+            TournamentEvent::PoolPhaseReopened => view.phase = Phase::PoolPhase,
+            TournamentEvent::DraftReopened => view.phase = Phase::Draft,
+            TournamentEvent::BracketFormatSet { format } => view.bracket_format = format,
+            TournamentEvent::BracketRoundFormatSet { round_size, format } => {
+                view.bracket_round_formats.insert(round_size, format);
+            }
+        }
+    }
+    Some(view)
 }

@@ -2520,3 +2520,26 @@ async fn tournament_list_gives_each_creation_date() {
     );
     app.delete_tournament(t_id).await.expect("cleanup");
 }
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
+async fn tournament_list_agrees_with_each_tournament_view() {
+    let app = App::connect(&database_url()).await;
+    app.run_migrations().await.expect("migrations");
+
+    let listed = app.list_tournaments().await.expect("list");
+
+    for summary in listed {
+        let view = app
+            .tournament_view(summary.id)
+            .await
+            .expect("view")
+            .expect("listed tournament exists");
+        assert_eq!(
+            (summary.name.as_str(), summary.phase),
+            (view.name.as_str(), view.phase),
+            "tournament {}",
+            summary.id
+        );
+    }
+}
