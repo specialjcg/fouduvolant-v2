@@ -423,12 +423,17 @@ pub fn plan(
 
     // Phase 1 — allocate every court's `next` first, so a court's preview
     // look-ahead can never starve another court's real assignment.
-    let mut nexts: Vec<Option<Suggestion>> = Vec::with_capacity(slots.len());
-    let mut blocks: Vec<HashSet<TeamId>> = Vec::with_capacity(slots.len());
+    // Free courts pick first: a match they can start now must not be held as a
+    // busy court's `next`.
+    let mut nexts: Vec<Option<Suggestion>> = vec![None; slots.len()];
+    let mut blocks: Vec<HashSet<TeamId>> = vec![HashSet::new(); slots.len()];
+    let mut free_first: Vec<usize> = (0..slots.len()).collect();
+    free_first.sort_by_key(|&index| slots[index].current.is_some());
     // Teams already allocated as another court's `next` this round. A team cannot
     // play two matches at once, so these are hard-excluded from later courts.
     let mut next_teams: HashSet<TeamId> = HashSet::new();
-    for slot in &slots {
+    for index in free_first {
+        let slot = &slots[index];
         let mut soft = recent.clone();
         let mut hard = busy.clone();
         hard.extend(next_teams.iter().copied());
@@ -444,8 +449,8 @@ pub fn plan(
                 }
             })
         };
-        nexts.push(next);
-        blocks.push(soft);
+        nexts[index] = next;
+        blocks[index] = soft;
     }
 
     // Phase 2 — fill each court's previews (look-ahead) from what remains.

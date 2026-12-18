@@ -197,6 +197,22 @@
     }
 
     #[test]
+    fn a_free_court_takes_the_only_waiting_match_before_a_busy_court() {
+        let p1 = pool(1);
+        let mut playing = pending_match(0, p1, team(1), team(2));
+        playing.status = SchedStatus::Playing;
+        playing.court = Some(court(1));
+        let waiting = pending_match(1, p1, team(3), team(4));
+        let matches = vec![playing, waiting.clone()];
+        let courts = vec![court(1), court(2)];
+
+        let plans = plan(&matches, &courts, &HashMap::new());
+
+        let free_court_next = plans[1].next.as_ref().map(|s| s.match_id);
+        assert_eq!(free_court_next, Some(waiting.id));
+    }
+
+    #[test]
     fn a_team_is_never_suggested_on_two_courts_at_once() {
         // m1 and m2 share team X; m3 is independent. With two free courts, the
         // two simultaneous `next` picks must never both involve X.

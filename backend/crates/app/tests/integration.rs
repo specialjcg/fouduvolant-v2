@@ -2433,9 +2433,8 @@ async fn an_added_court_takes_the_next_waiting_match() {
     let app = App::connect(&database_url()).await;
     app.run_migrations().await.expect("migrations");
     let t_id = tournament_with_one_court(&app).await;
-    // One match plays on the single court, two wait: the busy court keeps one
-    // as its next, the other is free for the added court.
-    for _ in 0..3 {
+    // One match plays on the single court, one waits: the added court takes it.
+    for _ in 0..2 {
         let m = MatchId::new();
         app.match_cmd(
             m,
