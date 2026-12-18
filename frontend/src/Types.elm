@@ -308,6 +308,7 @@ type Msg
     | ConcedeMatch String String
     | ToggleForfeit String
     | UnstartMatch String
+    | PostponeMatch String
     | MoveMatch String String
     | SetScheduleSearch String
     | ToggleScheduleHideDone

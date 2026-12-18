@@ -163,6 +163,34 @@
     }
 
     #[tokio::test]
+    async fn postpone_returns_a_live_match_to_scheduled() {
+        let (mut m, _a, _b) = started(MatchFormat::BestOf1);
+        let events = exec(&mut m, MatchCommand::Postpone).await.unwrap();
+        assert_eq!(events, vec![MatchEvent::MatchPostponed]);
+        assert_eq!((m.status, m.court), (MatchStatus::Scheduled, None));
+    }
+
+    #[tokio::test]
+    async fn postpone_before_start_is_rejected() {
+        let (mut m, _a, _b) = scheduled(MatchFormat::BestOf1);
+        let err = exec(&mut m, MatchCommand::Postpone).await.unwrap_err();
+        assert_eq!(err, MatchError::NotStarted);
+    }
+
+    #[tokio::test]
+    async fn postpone_a_completed_match_is_rejected() {
+        let (mut m, _a, _b) = started(MatchFormat::BestOf1);
+        exec(&mut m, MatchCommand::RecordSet { a: 21, b: 0 }).await.unwrap();
+        let err = exec(&mut m, MatchCommand::Postpone).await.unwrap_err();
+        assert_eq!(err, MatchError::AlreadyCompleted);
+    }
+
+    #[test]
+    fn postponed_event_type_is_stable() {
+        assert_eq!(MatchEvent::MatchPostponed.event_type(), "MatchPostponed");
+    }
+
+    #[tokio::test]
     async fn move_changes_court_and_same_court_is_noop() {
         let (mut m, _a, _b) = started(MatchFormat::BestOf1);
         let other = CourtId::new();

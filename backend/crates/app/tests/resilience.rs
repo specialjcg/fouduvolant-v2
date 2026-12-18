@@ -540,9 +540,8 @@ async fn a_court_can_be_closed_during_the_pools() {
 // --- 7. Late team: match pulled off its court ------------------------------
 
 #[tokio::test]
-#[ignore = "F2 in docs/resilience.md; requires a running PostgreSQL"]
-#[should_panic(expected = "dispatch relaunches the very match pulled back")]
-async fn a_match_pulled_back_for_a_late_team_is_replaced_on_its_court() {
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn a_match_postponed_for_a_late_team_is_replaced_on_its_court() {
     let app = connected_app().await;
     let day = pool_day(&app, 8, 2, 2).await;
     app.dispatch_courts(day.t_id).await.expect("dispatch");
@@ -552,7 +551,7 @@ async fn a_match_pulled_back_for_a_late_team_is_replaced_on_its_court() {
         .find(|m| m.status == SchedStatus::Playing)
         .expect("a live match");
 
-    app.unstart_match(late.id).await.expect("unstart");
+    app.postpone_match(late.id).await.expect("postpone");
     let replaced = app.dispatch_courts(day.t_id).await.expect("dispatch");
 
     assert!(

@@ -41,6 +41,15 @@ impl Match {
         }
         (a, b)
     }
+
+    fn require_live(&self) -> Result<(), MatchError> {
+        match self.status {
+            MatchStatus::NotStarted => Err(MatchError::NotScheduled),
+            MatchStatus::Scheduled => Err(MatchError::NotStarted),
+            MatchStatus::Completed => Err(MatchError::AlreadyCompleted),
+            MatchStatus::InProgress => Ok(()),
+        }
+    }
 }
 
 impl Aggregate for Match {
@@ -94,26 +103,23 @@ impl Aggregate for Match {
                 }
             },
 
-            MatchCommand::Unstart => match self.status {
-                MatchStatus::NotStarted => return Err(MatchError::NotScheduled),
-                MatchStatus::Scheduled => return Err(MatchError::NotStarted),
-                MatchStatus::Completed => return Err(MatchError::AlreadyCompleted),
-                MatchStatus::InProgress => {
-                    sink.write(MatchEvent::MatchUnstarted, self).await;
-                }
-            },
+            MatchCommand::Unstart => {
+                self.require_live()?;
+                sink.write(MatchEvent::MatchUnstarted, self).await;
+            }
 
-            MatchCommand::Move { court_id } => match self.status {
-                MatchStatus::NotStarted => return Err(MatchError::NotScheduled),
-                MatchStatus::Scheduled => return Err(MatchError::NotStarted),
-                MatchStatus::Completed => return Err(MatchError::AlreadyCompleted),
-                MatchStatus::InProgress => {
-                    // Idempotent: moving to the current court is a no-op.
-                    if self.court != Some(court_id) {
-                        sink.write(MatchEvent::MatchMoved { court_id }, self).await;
-                    }
+            MatchCommand::Postpone => {
+                self.require_live()?;
+                sink.write(MatchEvent::MatchPostponed, self).await;
+            }
+
+            MatchCommand::Move { court_id } => {
+                self.require_live()?;
+                // Idempotent: moving to the current court is a no-op.
+                if self.court != Some(court_id) {
+                    sink.write(MatchEvent::MatchMoved { court_id }, self).await;
                 }
-            },
+            }
 
             MatchCommand::RecordSet { a, b } => {
                 match self.status {
@@ -217,7 +223,7 @@ impl Aggregate for Match {
                 self.status = MatchStatus::InProgress;
                 self.court = Some(court_id);
             }
-            MatchEvent::MatchUnstarted => {
+            MatchEvent::MatchUnstarted | MatchEvent::MatchPostponed => {
                 self.status = MatchStatus::Scheduled;
                 self.court = None;
             }

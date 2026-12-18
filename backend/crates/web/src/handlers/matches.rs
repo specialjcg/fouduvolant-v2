@@ -98,6 +98,14 @@ pub(crate) async fn unstart_match(
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
+pub(crate) async fn postpone_match(
+    State(app): State<Arc<App>>,
+    Path(id): Path<Uuid>,
+) -> Result<Response, ApiError> {
+    app.postpone_match(MatchId(id)).await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
 pub(crate) async fn concede_match(
     State(app): State<Arc<App>>,
     Path(id): Path<Uuid>,

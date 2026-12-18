@@ -26,6 +26,9 @@ pub enum MatchCommand {
     /// Undo a `Start`: a live match that was started by mistake goes back to
     /// scheduled and releases its court. Only valid while in progress.
     Unstart,
+    /// A team is late: the live match leaves its court and goes behind every
+    /// waiting match. Only valid while in progress.
+    Postpone,
     /// Move a live match to another court (incident, court freed up…).
     /// Only valid while in progress; moving to the current court is a no-op.
     Move {

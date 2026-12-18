@@ -1,4 +1,4 @@
-module View.Board exposing (addCourtButton, laneStatus, resetMatchButton, restNote, bracketControls, courtPicker, courtQueue, launchButtons, previewNode, viewBoard)
+module View.Board exposing (addCourtButton, laneStatus, postponeButton, resetMatchButton, restNote, bracketControls, courtPicker, courtQueue, launchButtons, previewNode, viewBoard)
 
 import Dict exposing (Dict)
 import Html exposing (..)
@@ -260,9 +260,21 @@ liveNode now s freeCourts names m =
                 , onClick (UnstartMatch m.id)
                 ]
                 [ text "↺ Annuler" ]
+                :: postponeButton m.id
                 :: moveButtons freeCourts m.id
             )
         ]
+
+
+{-| A team is late: the match leaves its court and goes behind every waiting match. -}
+postponeButton : String -> Html Msg
+postponeButton matchId =
+    button
+        [ class "secondary forfeit-mini"
+        , Html.Attributes.title "Équipe en retard : le terrain prend le match suivant, celui-ci repasse en fin de file"
+        , onClick (PostponeMatch matchId)
+        ]
+        [ text "⏭ Reporter" ]
 
 
 {-| Elapsed time since the match's latest start, e.g. " · ⏱ 12 min".

@@ -74,6 +74,17 @@ impl App {
             .map_err(|e| AppError::Command(e.to_string()))
     }
 
+    /// A team is late: the live match leaves its court and goes behind every
+    /// waiting match, so the court takes the next one.
+    ///
+    /// # Errors
+    /// Returns [`AppError`] if the match is not in progress, or on a store failure.
+    pub async fn postpone_match(&self, match_id: MatchId) -> Result<(), AppError> {
+        self.match_cmd(match_id, MatchCommand::Postpone)
+            .await
+            .map_err(|e| AppError::Command(e.to_string()))
+    }
+
     /// Scheduling process manager (pull-based): plan this tournament's courts and
     /// start the suggested next match on every free court. Forced back-to-back
     /// suggestions are left for manual confirmation.

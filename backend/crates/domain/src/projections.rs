@@ -113,6 +113,14 @@ impl MatchProjection {
                     v.court = None;
                 }
             }
+            MatchEvent::MatchPostponed => {
+                if let Some(v) = self.views.get_mut(&id) {
+                    v.status = SchedStatus::Pending;
+                    v.court = None;
+                    v.seq = self.next_seq;
+                    self.next_seq += 1;
+                }
+            }
             MatchEvent::MatchMoved { court_id } => {
                 if let Some(v) = self.views.get_mut(&id) {
                     v.court = Some(*court_id);
@@ -340,6 +348,52 @@ mod tests {
         proj.apply(id, &MatchEvent::Rescored { set, winner: b });
 
         assert!(!proj.get(id).unwrap().irregular);
+    }
+
+    #[test]
+    fn postpone_sends_the_match_behind_every_waiting_match() {
+        let mut proj = MatchProjection::new();
+        let pool = PoolId::new();
+        let (late, other) = (MatchId::new(), MatchId::new());
+        let (a, b, c, d) = (TeamId::new(), TeamId::new(), TeamId::new(), TeamId::new());
+        proj.apply(late, &scheduled(late, pool, a, b));
+        proj.apply(other, &scheduled(other, pool, c, d));
+        proj.apply(late, &MatchEvent::MatchStarted { court_id: CourtId::new() });
+
+        proj.apply(late, &MatchEvent::MatchPostponed);
+
+        let order: Vec<MatchId> = proj.views().iter().map(|view| view.id).collect();
+        assert_eq!(order, vec![other, late]);
+    }
+
+    #[test]
+    fn matches_postponed_in_turn_queue_up_in_that_order() {
+        let mut proj = MatchProjection::new();
+        let pool = PoolId::new();
+        let (first, second) = (MatchId::new(), MatchId::new());
+        proj.apply(first, &scheduled(first, pool, TeamId::new(), TeamId::new()));
+        proj.apply(second, &scheduled(second, pool, TeamId::new(), TeamId::new()));
+        for id in [first, second] {
+            proj.apply(id, &MatchEvent::MatchStarted { court_id: CourtId::new() });
+            proj.apply(id, &MatchEvent::MatchPostponed);
+        }
+
+        let seqs = (proj.get(first).unwrap().seq, proj.get(second).unwrap().seq);
+
+        assert!(seqs.0 < seqs.1, "{seqs:?}");
+    }
+
+    #[test]
+    fn postpone_releases_the_court_and_requeues() {
+        let mut proj = MatchProjection::new();
+        let (id, pool) = (MatchId::new(), PoolId::new());
+        proj.apply(id, &scheduled(id, pool, TeamId::new(), TeamId::new()));
+        proj.apply(id, &MatchEvent::MatchStarted { court_id: CourtId::new() });
+
+        proj.apply(id, &MatchEvent::MatchPostponed);
+
+        let view = proj.get(id).unwrap();
+        assert_eq!((view.status, view.court), (SchedStatus::Pending, None));
     }
 
     #[test]
