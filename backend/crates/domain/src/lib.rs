@@ -17,6 +17,7 @@ pub mod projections;
 pub mod scheduling;
 pub mod score;
 pub mod standings;
+pub mod team_line;
 pub mod tournament;
 
 pub use ids::{CourtId, MatchId, PoolId, TeamId, TournamentId};

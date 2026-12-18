@@ -1,4 +1,4 @@
-module View.Board exposing (addCourtButton, laneStatus, resetMatchButton, restNote, bracketControls, courtPicker, courtQueue, launchButtons, viewBoard)
+module View.Board exposing (addCourtButton, laneStatus, resetMatchButton, restNote, bracketControls, courtPicker, courtQueue, launchButtons, previewNode, viewBoard)
 
 import Dict exposing (Dict)
 import Html exposing (..)
@@ -444,7 +444,7 @@ previewNode freeCourts court names eta m =
     div [ class "node preview" ]
         [ nodeHead ("À venir · " ++ eta)
         , div [ class "node-teams" ] [ text (matchLabel names m) ]
-        , div [ class "row", Html.Attributes.style "gap" "4px", Html.Attributes.style "flex-wrap" "wrap" ]
+        , div [ class "row hover-actions", Html.Attributes.style "gap" "4px", Html.Attributes.style "flex-wrap" "wrap" ]
             (launchButtons court freeCourts m.id)
         ]
 

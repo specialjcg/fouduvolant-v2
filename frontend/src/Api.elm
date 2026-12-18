@@ -81,10 +81,10 @@ addTeam api tid name player1 player2 =
 
 
 importTeams : String -> String -> List String -> Cmd Msg
-importTeams api tid names =
+importTeams api tid lines =
     postEmpty api
         ("/tournaments/" ++ tid ++ "/teams/import")
-        (E.object [ ( "names", E.list E.string names ) ])
+        (E.object [ ( "lines", E.list E.string lines ) ])
 
 
 configureCourts : String -> String -> Int -> Cmd Msg

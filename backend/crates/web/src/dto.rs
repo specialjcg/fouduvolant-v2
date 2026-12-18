@@ -25,7 +25,8 @@ pub(crate) struct TeamBody {
 
 #[derive(Deserialize)]
 pub(crate) struct ImportTeams {
-    pub(crate) names: Vec<String>,
+    #[serde(alias = "names")]
+    pub(crate) lines: Vec<String>,
 }
 
 #[derive(Serialize)]

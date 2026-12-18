@@ -17,7 +17,7 @@ viewTeams s =
         , newTeamForm { name = s.newTeamName, player1 = s.newTeam, player2 = s.newTeam2 }
         , div [ Html.Attributes.style "margin-top" ".5rem" ]
             [ Html.textarea
-                [ placeholder "Coller une liste — une équipe par ligne (ex. « Les Aigles »)"
+                [ placeholder "Coller une liste — une équipe par ligne : « Les Aigles ; Alice ; Bob » (joueurs facultatifs)"
                 , value s.importText
                 , onInput SetImportText
                 , Html.Attributes.rows 4
@@ -29,7 +29,7 @@ viewTeams s =
                     [ class "secondary", onClick ImportList, disabled (String.trim s.importText == "") ]
                     [ text "Importer la liste" ]
                 , span [ class "muted", Html.Attributes.style "font-size" ".82rem" ]
-                    [ text "une équipe par ligne" ]
+                    [ text "une équipe par ligne · Équipe ; Joueur 1 ; Joueur 2" ]
                 ]
             ]
         , if List.isEmpty s.view.teams then
@@ -89,9 +89,9 @@ displayRow phase t =
             else
                 ( AskForfeit t.id, "Déclarer forfait" )
     in
-    div [ class "match row", Html.Attributes.style "justify-content" "space-between" ]
-        [ div []
-            [ div [ Html.Attributes.style "font-weight" "600" ]
+    div [ class "match row team-row", Html.Attributes.style "justify-content" "space-between" ]
+        [ div [ class "team-line" ]
+            [ span [ Html.Attributes.style "font-weight" "600" ]
                 [ text t.name
                 , if t.forfeited then
                     span
@@ -109,7 +109,7 @@ displayRow phase t =
                 text ""
 
               else
-                div [ class "muted", Html.Attributes.style "font-size" ".82rem" ] [ text players ]
+                span [ class "muted", Html.Attributes.style "font-size" ".82rem" ] [ text players ]
             ]
         , div [ class "row", Html.Attributes.style "gap" "4px" ]
             [ button

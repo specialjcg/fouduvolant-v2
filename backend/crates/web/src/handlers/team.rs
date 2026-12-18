@@ -11,6 +11,7 @@ use uuid::Uuid;
 use app::App;
 use domain::ids::{TeamId, TournamentId};
 use domain::name::{Name, first_taken_name};
+use domain::team_line::TeamLine;
 use domain::tournament::{TournamentCommand, TournamentError::DuplicateTeamName};
 
 use crate::dto::*;
@@ -40,12 +41,13 @@ pub(crate) async fn import_teams(
     Path(id): Path<Uuid>,
     Json(body): Json<ImportTeams>,
 ) -> Result<Response, ApiError> {
-    let names = body
-        .names
+    let lines = body
+        .lines
         .iter()
         .filter(|raw| !raw.trim().is_empty())
-        .map(|raw| Name::parse(raw).map_err(|error| ApiError::from(error).about(raw.trim())))
+        .map(|raw| TeamLine::parse(raw).map_err(|error| ApiError::from(error).about(raw.trim())))
         .collect::<Result<Vec<_>, _>>()?;
+    let names: Vec<Name> = lines.iter().map(|line| line.name.clone()).collect();
     let existing: Vec<String> = app
         .tournament_view(TournamentId(id))
         .await?
@@ -55,15 +57,20 @@ pub(crate) async fn import_teams(
         return Err(ApiError::unprocessable(DuplicateTeamName.to_string()).about(taken.as_str()));
     }
     let mut created = 0;
-    for name in names {
+    for TeamLine {
+        name,
+        player1,
+        player2,
+    } in lines
+    {
         let label = name.as_str().to_owned();
         app.tournament(
             TournamentId(id),
             TournamentCommand::RegisterTeam {
                 team_id: TeamId::new(),
                 name,
-                player1: String::new(),
-                player2: String::new(),
+                player1,
+                player2,
             },
         )
         .await

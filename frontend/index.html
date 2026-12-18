@@ -111,6 +111,10 @@
     .forfeit-trigger { margin-top:.4rem; }
     .node button.forfeit-mini { width:auto; font-size:.82rem; padding:.35rem .7rem; opacity:.8; }
     .node button.forfeit-mini:hover { opacity:1; }
+    @media (hover:hover) {
+      .node.preview .hover-actions { visibility:hidden; }
+      .node.preview:hover .hover-actions, .node.preview:focus-within .hover-actions { visibility:visible; }
+    }
     .forfeit { display:flex; flex-direction:column; gap:.25rem; margin-top:.4rem; }
     .forfeit-label { font-size:.82rem; }
     .node button.forfeit-btn { font-size:.82rem; padding:.4rem .5rem; white-space:normal; line-height:1.15; }
@@ -132,6 +136,9 @@
 
     .match { padding:.55rem .65rem; border-radius:var(--r-md); background:var(--surface-2);
       border:1px solid var(--line); margin:.35rem 0; font-size:.9rem; }
+    .match.team-row { padding:.25rem .6rem; margin:.2rem 0; }
+    .team-row .team-line { display:flex; gap:.6rem; align-items:baseline; flex-wrap:wrap; }
+    .team-row button { padding:.2rem .55rem; min-height:28px; }
     .match.current { background:rgb(239 68 68 /.07); border:1.5px solid rgb(239 68 68 /.55); }
     .match.next { background:rgb(16 185 129 /.07); border-left:3px solid var(--success); }
     .match.preview { opacity:.6; font-size:.82rem; }

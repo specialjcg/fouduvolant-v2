@@ -1,4 +1,4 @@
-module View.Pools exposing (courtsForm, courtsSection, distributionSection, resetTournamentButton, viewPools)
+module View.Pools exposing (courtsForm, courtsSection, distributionSection, poolMatrix, resetTournamentButton, viewPools)
 
 import Dict exposing (Dict)
 import Html exposing (..)
@@ -227,10 +227,10 @@ poolMatrix names matches teams =
         table [ Html.Attributes.style "margin-top" ".5rem" ]
             (tr []
                 (th [] [ text "" ]
-                    :: List.map (\t -> th [] [ text (shortName (nameOf names t)) ]) teams
+                    :: List.indexedMap (\index _ -> th [] [ text (String.fromInt (index + 1)) ]) teams
                     ++ [ th [] [ text "V" ], th [] [ text "D" ], th [] [ text "Pts" ], th [] [ text "Diff" ] ]
                 )
-                :: List.map (matrixRow names matches teams) teams
+                :: List.indexedMap (matrixRow names matches teams) teams
             )
 
 
@@ -256,8 +256,8 @@ rankedPoolTeams names standings p =
             p.teams
 
 
-matrixRow : Dict String String -> List MatchV -> List String -> String -> Html Msg
-matrixRow names matches teams ti =
+matrixRow : Dict String String -> List MatchV -> List String -> Int -> String -> Html Msg
+matrixRow names matches teams index ti =
     let
         cell n =
             td [ Html.Attributes.style "text-align" "center", Html.Attributes.style "font-weight" "600" ]
@@ -267,7 +267,7 @@ matrixRow names matches teams ti =
             teamStats matches teams ti
     in
     tr []
-        (td [ Html.Attributes.style "font-weight" "600" ] [ text (nameOf names ti) ]
+        (td [ Html.Attributes.style "font-weight" "600" ] [ text (String.fromInt (index + 1) ++ " · " ++ nameOf names ti) ]
             :: List.map
                 (\tj ->
                     td [ Html.Attributes.style "text-align" "center" ]
