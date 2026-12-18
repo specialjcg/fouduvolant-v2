@@ -119,6 +119,39 @@ impl Aggregate for Tournament {
                 .await;
             }
 
+            C::RegisterLateTeam {
+                team_id,
+                name,
+                player1,
+                player2,
+                pool_id,
+            } => {
+                if self.phase != Phase::PoolPhase {
+                    return Err(E::NotInPoolPhase);
+                }
+                if !self.pools.iter().any(|pool| pool.id == pool_id) {
+                    return Err(E::UnknownPool);
+                }
+                if self.teams.contains(&team_id) {
+                    return Err(E::DuplicateTeam);
+                }
+                if self.name_taken(&name, None) {
+                    return Err(E::DuplicateTeamName);
+                }
+                sink.write(
+                    TournamentEvent::TeamRegistered {
+                        team_id,
+                        name: name.into(),
+                        player1,
+                        player2,
+                    },
+                    self,
+                )
+                .await;
+                sink.write(TournamentEvent::TeamJoinedPool { team_id, pool_id }, self)
+                    .await;
+            }
+
             C::EditTeam {
                 team_id,
                 name,
@@ -316,6 +349,11 @@ impl Aggregate for Tournament {
                 self.pool_courts.retain(|(p, _)| ids.contains(p));
                 self.pools = pools;
             }
+            TournamentEvent::TeamJoinedPool { team_id, pool_id } => {
+                if let Some(pool) = self.pools.iter_mut().find(|pool| pool.id == pool_id) {
+                    pool.teams.push(team_id);
+                }
+            }
             TournamentEvent::CourtsConfigured { courts } => {
                 self.courts = courts;
             }
@@ -349,6 +387,11 @@ impl Aggregate for Tournament {
 }
 
 impl Tournament {
+    #[cfg(test)]
+    pub(super) fn pools(&self) -> &[Pool] {
+        &self.pools
+    }
+
     #[cfg(test)]
     pub(super) fn pinned_pools(&self) -> Vec<PoolId> {
         self.pool_courts.iter().map(|(p, _)| *p).collect()

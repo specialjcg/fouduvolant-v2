@@ -780,3 +780,111 @@ async fn a_court_cannot_be_added_to_a_tournament_never_created() {
 
     assert_eq!(added, Err(TournamentError::NotCreated));
 }
+
+fn late_team(team_id: TeamId, name: &str, pool_id: PoolId) -> TournamentCommand {
+    TournamentCommand::RegisterLateTeam {
+        team_id,
+        name: Name::parse(name).expect("valid name"),
+        player1: "L1".into(),
+        player2: "L2".into(),
+        pool_id,
+    }
+}
+
+#[tokio::test]
+async fn a_late_team_is_registered_into_the_chosen_pool() {
+    let mut t = pool_phase(TeamId::new(), TeamId::new()).await;
+    let pool_id = t.pools()[0].id;
+    let late = TeamId::new();
+
+    let events = exec(&mut t, late_team(late, "Retard", pool_id)).await.unwrap();
+
+    assert_eq!(
+        events,
+        vec![
+            TournamentEvent::TeamRegistered {
+                team_id: late,
+                name: "Retard".into(),
+                player1: "L1".into(),
+                player2: "L2".into(),
+            },
+            TournamentEvent::TeamJoinedPool {
+                team_id: late,
+                pool_id,
+            },
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_late_team_joining_a_pool_appears_in_it() {
+    let mut t = pool_phase(TeamId::new(), TeamId::new()).await;
+    let pool_id = t.pools()[0].id;
+    let late = TeamId::new();
+
+    for event in exec(&mut t, late_team(late, "Retard", pool_id)).await.unwrap() {
+        t.apply(event);
+    }
+
+    assert!(t.pools()[0].teams.contains(&late));
+}
+
+#[tokio::test]
+async fn a_late_team_is_refused_while_preparing() {
+    let mut t = created();
+
+    let err = exec(&mut t, late_team(TeamId::new(), "Retard", PoolId::new()))
+        .await
+        .unwrap_err();
+
+    assert_eq!(err, TournamentError::NotInPoolPhase);
+}
+
+#[tokio::test]
+async fn a_late_team_is_refused_during_the_bracket() {
+    let mut t = pool_phase(TeamId::new(), TeamId::new()).await;
+    let pool_id = t.pools()[0].id;
+    t.apply(TournamentEvent::BracketPhaseStarted);
+
+    let err = exec(&mut t, late_team(TeamId::new(), "Retard", pool_id))
+        .await
+        .unwrap_err();
+
+    assert_eq!(err, TournamentError::NotInPoolPhase);
+}
+
+#[tokio::test]
+async fn a_late_team_needs_an_existing_pool() {
+    let mut t = pool_phase(TeamId::new(), TeamId::new()).await;
+
+    let err = exec(&mut t, late_team(TeamId::new(), "Retard", PoolId::new()))
+        .await
+        .unwrap_err();
+
+    assert_eq!(err, TournamentError::UnknownPool);
+}
+
+#[tokio::test]
+async fn a_late_team_cannot_reuse_a_name() {
+    let mut t = pool_phase(TeamId::new(), TeamId::new()).await;
+    let pool_id = t.pools()[0].id;
+
+    let err = exec(&mut t, late_team(TeamId::new(), "a", pool_id))
+        .await
+        .unwrap_err();
+
+    assert_eq!(err, TournamentError::DuplicateTeamName);
+}
+
+#[tokio::test]
+async fn a_late_team_cannot_reuse_a_team_id() {
+    let existing = TeamId::new();
+    let mut t = pool_phase(existing, TeamId::new()).await;
+    let pool_id = t.pools()[0].id;
+
+    let err = exec(&mut t, late_team(existing, "Retard", pool_id))
+        .await
+        .unwrap_err();
+
+    assert_eq!(err, TournamentError::DuplicateTeam);
+}

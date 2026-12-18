@@ -49,6 +49,7 @@ type alias Sel =
     , newTeamName : String
     , newTeam : String
     , newTeam2 : String
+    , newTeamPool : String
     , importText : String
     , courts : String
     , teamA : String
@@ -263,6 +264,7 @@ type Msg
     | SetNewTeamName String
     | SetNewTeam String
     | SetNewTeam2 String
+    | SetNewTeamPool String
     | AddTeam
     | SetImportText String
     | ImportList

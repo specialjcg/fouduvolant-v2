@@ -9,7 +9,9 @@ use domain::matches::MatchCommand;
 use domain::scheduling::MatchView;
 use domain::standings::{pool_standings, MatchResult};
 
-use crate::{App, AppError, PoolStandingsView, StandingRow};
+use domain::tournament::TournamentCommand;
+
+use crate::{App, AppError, LateTeam, PoolStandingsView, StandingRow};
 
 impl App {
     /// Schedule the single round-robin matches for a pool (every team plays
@@ -67,6 +69,34 @@ impl App {
             created.push(match_id);
         }
         Ok(created)
+    }
+
+    /// Register a late team into its pool and schedule its matches against
+    /// every team already there.
+    ///
+    /// # Errors
+    /// Returns [`AppError`] if the tournament refuses the team (not in the pool
+    /// phase, unknown pool, name taken), or on a database / command failure.
+    pub async fn register_late_team(
+        &self,
+        tournament_id: TournamentId,
+        late: LateTeam,
+    ) -> Result<(), AppError> {
+        let pool_id = late.pool_id;
+        self.tournament(
+            tournament_id,
+            TournamentCommand::RegisterLateTeam {
+                team_id: late.team_id,
+                name: late.name,
+                player1: late.player1,
+                player2: late.player2,
+                pool_id,
+            },
+        )
+        .await
+        .map_err(|e| AppError::Command(e.to_string()))?;
+        self.generate_pool_matches(tournament_id, pool_id).await?;
+        Ok(())
     }
 
     /// Redo the pools live after a no-show: only allowed while no pool match has

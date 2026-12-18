@@ -46,7 +46,7 @@ suite =
                     |> Event.expect CreateTournament
         , test "a new team" <|
             \_ ->
-                newTeamForm { name = "Les Rapaces", player1 = "Ana", player2 = "Bo" }
+                newTeamForm { name = "Les Rapaces", player1 = "Ana", player2 = "Bo", pool = "" } []
                     |> pressEnterIn
                     |> Event.expect AddTeam
         , test "a team edit" <|

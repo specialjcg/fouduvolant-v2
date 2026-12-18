@@ -25,6 +25,20 @@ pub enum TournamentCommand {
         /// Second player.
         player2: String,
     },
+    /// Register a team that arrives once the pools are under way, straight
+    /// into the pool the organiser chose.
+    RegisterLateTeam {
+        /// Team identity.
+        team_id: TeamId,
+        /// Team display name.
+        name: Name,
+        /// First player.
+        player1: String,
+        /// Second player.
+        player2: String,
+        /// Pool the team joins.
+        pool_id: PoolId,
+    },
     /// Correct a team's name and/or players. Allowed in any phase: matches,
     /// pools and bracket all reference the `TeamId`, so a rename is pure
     /// display and safe after the draw.

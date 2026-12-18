@@ -80,6 +80,19 @@ addTeam api tid name player1 player2 =
         )
 
 
+addLateTeam : String -> String -> { name : String, player1 : String, player2 : String, pool : String } -> Cmd Msg
+addLateTeam api tid team =
+    postEmpty api
+        ("/tournaments/" ++ tid ++ "/teams/late")
+        (E.object
+            [ ( "name", E.string team.name )
+            , ( "player1", E.string team.player1 )
+            , ( "player2", E.string team.player2 )
+            , ( "pool_id", E.string team.pool )
+            ]
+        )
+
+
 importTeams : String -> String -> List String -> Cmd Msg
 importTeams api tid lines =
     postEmpty api

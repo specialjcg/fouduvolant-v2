@@ -27,6 +27,16 @@ use domain::scheduling::{CourtPlan, MatchView, SchedStatus};
 use domain::score::MatchFormat;
 use domain::tournament::{Phase, Pool as DomainPool, Tournament, TournamentEvent};
 
+/// A team arriving once the pools are under way, and the pool it joins.
+#[derive(Debug, Clone)]
+pub struct LateTeam {
+    pub team_id: TeamId,
+    pub name: domain::name::Name,
+    pub player1: String,
+    pub player2: String,
+    pub pool_id: PoolId,
+}
+
 /// A tournament list entry.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TournamentSummary {
@@ -477,6 +487,11 @@ pub(crate) fn fold_tournament_view(id: TournamentId, events: Vec<TournamentEvent
                 let ids: std::collections::HashSet<_> = pools.iter().map(|p| p.id).collect();
                 view.pool_courts.retain(|pc| ids.contains(&pc.pool));
                 view.pools = pools;
+            }
+            TournamentEvent::TeamJoinedPool { team_id, pool_id } => {
+                if let Some(pool) = view.pools.iter_mut().find(|pool| pool.id == pool_id) {
+                    pool.teams.push(team_id);
+                }
             }
             TournamentEvent::CourtsConfigured { courts } => view.courts = courts,
             TournamentEvent::CourtAdded { court_id } => view.courts.push(court_id),

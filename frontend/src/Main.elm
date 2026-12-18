@@ -214,6 +214,9 @@ update msg model =
         SetNewTeamName v ->
             ( mapSel (\s -> { s | newTeamName = v }) model, Cmd.none )
 
+        SetNewTeamPool v ->
+            ( mapSel (\x -> { x | newTeamPool = v }) model, Cmd.none )
+
         SetNewTeam2 v ->
             ( mapSel (\s -> { s | newTeam2 = v }) model, Cmd.none )
 
@@ -229,7 +232,11 @@ update msg model =
 
                     else
                         ( mapSel (\x -> { x | newTeamName = "", newTeam = "", newTeam2 = "" }) model
-                        , addTeam model.api s.id name (String.trim s.newTeam) (String.trim s.newTeam2)
+                        , if s.view.phase == "PoolPhase" then
+                            addLateTeam model.api s.id { name = name, player1 = String.trim s.newTeam, player2 = String.trim s.newTeam2, pool = s.newTeamPool }
+
+                          else
+                            addTeam model.api s.id name (String.trim s.newTeam) (String.trim s.newTeam2)
                         )
                 )
 
@@ -676,6 +683,7 @@ mergeView wantStep prev v =
             , newTeamName = ""
             , newTeam = ""
             , newTeam2 = ""
+            , newTeamPool = ""
             , importText = ""
             , courts = String.fromInt (List.length v.courts)
             , teamA = ""

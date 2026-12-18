@@ -31,6 +31,7 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         )
         .route("/tournaments/{id}/teams", post(register_team))
         .route("/tournaments/{id}/teams/import", post(import_teams))
+        .route("/tournaments/{id}/teams/late", post(register_late_team))
         .route(
             "/tournaments/{id}/teams/{team_id}",
             axum::routing::put(edit_team).delete(remove_team),

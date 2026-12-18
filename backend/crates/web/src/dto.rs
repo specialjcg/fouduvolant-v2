@@ -15,6 +15,13 @@ pub(crate) struct CreateTournament {
 }
 
 #[derive(Deserialize)]
+pub(crate) struct LateTeamBody {
+    #[serde(flatten)]
+    pub(crate) team: TeamBody,
+    pub(crate) pool_id: Uuid,
+}
+
+#[derive(Deserialize)]
 pub(crate) struct TeamBody {
     pub(crate) name: String,
     #[serde(default)]

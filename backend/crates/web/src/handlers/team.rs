@@ -8,8 +8,8 @@ use axum::{
 };
 use uuid::Uuid;
 
-use app::App;
-use domain::ids::{TeamId, TournamentId};
+use app::{App, LateTeam};
+use domain::ids::{PoolId, TeamId, TournamentId};
 use domain::name::{Name, first_taken_name};
 use domain::team_line::TeamLine;
 use domain::tournament::{TournamentCommand, TournamentError::DuplicateTeamName};
@@ -30,6 +30,26 @@ pub(crate) async fn register_team(
             name: Name::parse(&body.name)?,
             player1: body.player1,
             player2: body.player2,
+        },
+    )
+    .await?;
+    Ok((StatusCode::CREATED, Json(IdResponse { id: team_id.0 })).into_response())
+}
+
+pub(crate) async fn register_late_team(
+    State(app): State<Arc<App>>,
+    Path(id): Path<Uuid>,
+    Json(body): Json<LateTeamBody>,
+) -> Result<Response, ApiError> {
+    let team_id = TeamId::new();
+    app.register_late_team(
+        TournamentId(id),
+        LateTeam {
+            team_id,
+            name: Name::parse(&body.team.name)?,
+            player1: body.team.player1,
+            player2: body.team.player2,
+            pool_id: PoolId(body.pool_id),
         },
     )
     .await?;

@@ -51,6 +51,13 @@ pub enum TournamentEvent {
         /// Full set of pools.
         pools: Vec<Pool>,
     },
+    /// A late team joined a pool during the pool phase.
+    TeamJoinedPool {
+        /// The late team.
+        team_id: TeamId,
+        /// The pool it joins.
+        pool_id: PoolId,
+    },
     /// The available courts were declared.
     CourtsConfigured {
         /// Court identities.
@@ -99,6 +106,7 @@ impl DomainEvent for TournamentEvent {
             TournamentEvent::TeamRemoved { .. } => "TeamRemoved",
             TournamentEvent::TeamForfeited { .. } => "TeamForfeited",
             TournamentEvent::PoolsGenerated { .. } => "PoolsGenerated",
+            TournamentEvent::TeamJoinedPool { .. } => "TeamJoinedPool",
             TournamentEvent::CourtsConfigured { .. } => "CourtsConfigured",
             TournamentEvent::CourtAdded { .. } => "CourtAdded",
             TournamentEvent::PoolCourtAssigned { .. } => "PoolCourtAssigned",
@@ -129,6 +137,12 @@ pub enum TournamentError {
     /// A setup command issued outside the `Draft` phase.
     #[error("le tournoi n'est plus en préparation : la configuration ne peut plus changer")]
     NotInDraft,
+    /// A late team can only join while the pools are being played.
+    #[error("inscription tardive possible seulement pendant les poules")]
+    NotInPoolPhase,
+    /// A referenced pool does not exist.
+    #[error("poule inconnue")]
+    UnknownPool,
     /// A team id was registered twice.
     #[error("équipe déjà inscrite")]
     DuplicateTeam,

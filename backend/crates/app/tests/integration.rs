@@ -14,7 +14,7 @@ use domain::scheduling::SchedStatus;
 use domain::score::MatchFormat;
 use domain::tournament::{Phase, Pool, TournamentCommand};
 
-use app::{App, AppError};
+use app::{App, AppError, LateTeam};
 
 fn database_url() -> String {
     std::env::var("DATABASE_URL").expect("set DATABASE_URL to a running PostgreSQL instance")
@@ -2541,4 +2541,67 @@ async fn tournament_list_agrees_with_each_tournament_view() {
             summary.id
         );
     }
+}
+
+async fn late_team_in_first_pool(app: &App) -> (TwoPools, PoolId, TeamId) {
+    let fx = two_pools_with_results(app, MatchFormat::BestOf1, 0).await;
+    let view = app.tournament_view(fx.t_id).await.expect("view").expect("exists");
+    let pool_id = view
+        .pools
+        .iter()
+        .find(|pool| pool.teams.contains(&fx.p1[0]))
+        .expect("first pool")
+        .id;
+    let late = TeamId::new();
+    app.register_late_team(
+        fx.t_id,
+        LateTeam {
+            team_id: late,
+            name: Name::parse("Retardataires").expect("valid name"),
+            player1: "Alice".into(),
+            player2: "Bob".into(),
+            pool_id,
+        },
+    )
+    .await
+    .expect("late team");
+    (fx, pool_id, late)
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn a_late_team_shows_in_its_pool() {
+    let app = App::connect(&database_url()).await;
+    app.run_migrations().await.expect("migrations");
+
+    let (fx, pool_id, late) = late_team_in_first_pool(&app).await;
+
+    let view = app.tournament_view(fx.t_id).await.expect("view").expect("exists");
+    let pool = view.pools.iter().find(|pool| pool.id == pool_id).expect("pool");
+    assert!(pool.teams.contains(&late));
+    app.delete_tournament(fx.t_id).await.expect("cleanup");
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn a_late_team_gets_a_match_against_each_team_of_its_pool() {
+    let app = App::connect(&database_url()).await;
+    app.run_migrations().await.expect("migrations");
+
+    let (fx, pool_id, late) = late_team_in_first_pool(&app).await;
+
+    let mut opponents: Vec<TeamId> = app
+        .board(fx.t_id)
+        .await
+        .expect("board")
+        .matches
+        .into_iter()
+        .filter(|m| m.pool == Some(pool_id) && (m.team_a == late || m.team_b == late))
+        .map(|m| if m.team_a == late { m.team_b } else { m.team_a })
+        .collect();
+    opponents.sort();
+    let mut expected = fx.p1.to_vec();
+    expected.sort();
+    assert_eq!(opponents, expected);
+    app.delete_tournament(fx.t_id).await.expect("cleanup");
 }

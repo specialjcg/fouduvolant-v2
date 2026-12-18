@@ -14,24 +14,20 @@ viewTeams : Sel -> Html Msg
 viewTeams s =
     div [ class "panel" ]
         [ h2 [] [ text "Équipes" ]
-        , newTeamForm { name = s.newTeamName, player1 = s.newTeam, player2 = s.newTeam2 }
-        , div [ Html.Attributes.style "margin-top" ".5rem" ]
-            [ Html.textarea
-                [ placeholder "Coller une liste — une équipe par ligne : « Les Aigles ; Alice ; Bob » (joueurs facultatifs)"
-                , value s.importText
-                , onInput SetImportText
-                , Html.Attributes.rows 4
-                , Html.Attributes.style "width" "100%"
-                ]
-                []
-            , div [ class "row" ]
-                [ button
-                    [ class "secondary", onClick ImportList, disabled (String.trim s.importText == "") ]
-                    [ text "Importer la liste" ]
-                , span [ class "muted", Html.Attributes.style "font-size" ".82rem" ]
-                    [ text "une équipe par ligne · Équipe ; Joueur 1 ; Joueur 2" ]
-                ]
-            ]
+        , case s.view.phase of
+            "Draft" ->
+                newTeamForm { name = s.newTeamName, player1 = s.newTeam, player2 = s.newTeam2, pool = "" } []
+
+            "PoolPhase" ->
+                newTeamForm { name = s.newTeamName, player1 = s.newTeam, player2 = s.newTeam2, pool = s.newTeamPool } s.view.pools
+
+            _ ->
+                text ""
+        , if s.view.phase == "Draft" then
+            importForm s.importText
+
+          else
+            text ""
         , if List.isEmpty s.view.teams then
             p [ class "muted" ] [ text "Aucune équipe." ]
 
@@ -42,6 +38,28 @@ viewTeams s =
                 [ text "Suivant : Poules →" ]
             ]
         , forfeitModal s
+        ]
+
+
+
+importForm : String -> Html Msg
+importForm importText =
+    div [ Html.Attributes.style "margin-top" ".5rem" ]
+        [ Html.textarea
+            [ placeholder "Coller une liste — une équipe par ligne : « Les Aigles ; Alice ; Bob » (joueurs facultatifs)"
+            , value importText
+            , onInput SetImportText
+            , Html.Attributes.rows 4
+            , Html.Attributes.style "width" "100%"
+            ]
+            []
+        , div [ class "row" ]
+            [ button
+                [ class "secondary", onClick ImportList, disabled (String.trim importText == "") ]
+                [ text "Importer la liste" ]
+            , span [ class "muted", Html.Attributes.style "font-size" ".82rem" ]
+                [ text "une équipe par ligne · Équipe ; Joueur 1 ; Joueur 2" ]
+            ]
         ]
 
 
@@ -166,11 +184,31 @@ forfeitModal s =
                 ]
 
 
-newTeamForm : { name : String, player1 : String, player2 : String } -> Html Msg
-newTeamForm draft =
+{-| Pools are offered once they are launched: a late team joins one of them. -}
+newTeamForm : { name : String, player1 : String, player2 : String, pool : String } -> List PoolV -> Html Msg
+newTeamForm draft pools =
+    let
+        poolMissing =
+            not (List.isEmpty pools) && draft.pool == ""
+    in
     Html.form [ class "row", onSubmit AddTeam ]
-        [ input [ placeholder "Nom d'équipe", value draft.name, onInput SetNewTeamName ] []
-        , input [ placeholder "Participant 1", value draft.player1, onInput SetNewTeam ] []
-        , input [ placeholder "Participant 2", value draft.player2, onInput SetNewTeam2 ] []
-        , button [ disabled (String.trim draft.name == "") ] [ text "+ Équipe" ]
+        ([ input [ placeholder "Nom d'équipe", value draft.name, onInput SetNewTeamName ] []
+         , input [ placeholder "Participant 1", value draft.player1, onInput SetNewTeam ] []
+         , input [ placeholder "Participant 2", value draft.player2, onInput SetNewTeam2 ] []
+         ]
+            ++ poolPicker draft.pool pools
+            ++ [ button [ disabled (String.trim draft.name == "" || poolMissing) ] [ text "+ Équipe" ] ]
+        )
+
+
+poolPicker : String -> List PoolV -> List (Html Msg)
+poolPicker chosen pools =
+    if List.isEmpty pools then
+        []
+
+    else
+        [ select [ onInput SetNewTeamPool ]
+            (option [ value "", Html.Attributes.selected (chosen == "") ] [ text "Poule…" ]
+                :: List.map (\pool -> option [ value pool.id, Html.Attributes.selected (chosen == pool.id) ] [ text pool.name ]) pools
+            )
         ]
