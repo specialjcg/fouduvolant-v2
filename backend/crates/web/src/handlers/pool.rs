@@ -101,6 +101,20 @@ pub(crate) async fn add_court(
     Ok((StatusCode::CREATED, Json(CourtsResponse { courts })).into_response())
 }
 
+pub(crate) async fn close_court(
+    State(app): State<Arc<App>>,
+    Path((id, court)): Path<(Uuid, Uuid)>,
+) -> Result<Response, ApiError> {
+    let tournament_id = TournamentId(id);
+    app.close_court(tournament_id, CourtId(court)).await?;
+    let courts = app
+        .tournament_view(tournament_id)
+        .await?
+        .map(|view| view.courts)
+        .unwrap_or_default();
+    Ok(Json(CourtsResponse { courts }).into_response())
+}
+
 pub(crate) async fn redo_pools(
     State(app): State<Arc<App>>,
     Path(id): Path<Uuid>,

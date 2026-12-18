@@ -78,6 +78,11 @@ pub enum TournamentCommand {
         /// Identity of the new court.
         court_id: CourtId,
     },
+    /// Close a court during the event (net broken, hall lost).
+    CloseCourt {
+        /// Court to close.
+        court_id: CourtId,
+    },
     /// Pin a pool to a specific court (manual scheduling).
     AssignPoolCourt {
         /// Pool to assign.

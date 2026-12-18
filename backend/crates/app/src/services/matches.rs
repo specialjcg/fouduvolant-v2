@@ -74,6 +74,32 @@ impl App {
             .map_err(|e| AppError::Command(e.to_string()))
     }
 
+    /// Close a court during the event: its live match, if any, goes back to the
+    /// queue ahead of later matches, and dispatch stops using the court.
+    ///
+    /// # Errors
+    /// Returns [`AppError`] if the tournament refuses (unknown or last court,
+    /// finished tournament), or on a database / command failure.
+    pub async fn close_court(
+        &self,
+        tournament_id: TournamentId,
+        court_id: CourtId,
+    ) -> Result<(), AppError> {
+        self.tournament(tournament_id, TournamentCommand::CloseCourt { court_id })
+            .await
+            .map_err(|e| AppError::Command(e.to_string()))?;
+        let projection = self.match_projection(tournament_id).await?;
+        let stranded = projection.views().into_iter().filter(|view| {
+            view.tournament == tournament_id
+                && view.status == SchedStatus::Playing
+                && view.court == Some(court_id)
+        });
+        for view in stranded {
+            self.unstart_match(view.id).await?;
+        }
+        Ok(())
+    }
+
     /// A team is late: the live match leaves its court and goes behind every
     /// waiting match, so the court takes the next one.
     ///

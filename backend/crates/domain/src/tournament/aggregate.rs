@@ -255,6 +255,22 @@ impl Aggregate for Tournament {
                     .await;
             }
 
+            C::CloseCourt { court_id } => {
+                match self.phase {
+                    Phase::NotCreated => return Err(E::NotCreated),
+                    Phase::Done => return Err(E::TournamentFinished),
+                    Phase::Draft | Phase::PoolPhase | Phase::BracketPhase => {}
+                }
+                if !self.courts.contains(&court_id) {
+                    return Err(E::InvalidCourts("terrain inconnu"));
+                }
+                if self.courts.len() == 1 {
+                    return Err(E::InvalidCourts("au moins un terrain est requis"));
+                }
+                sink.write(TournamentEvent::CourtClosed { court_id }, self)
+                    .await;
+            }
+
             C::AssignPoolCourt { pool_id, court_id } => {
                 if self.phase != Phase::Draft && self.phase != Phase::PoolPhase {
                     return Err(E::CannotAssign(
@@ -360,6 +376,10 @@ impl Aggregate for Tournament {
             TournamentEvent::CourtAdded { court_id } => {
                 self.courts.push(court_id);
             }
+            TournamentEvent::CourtClosed { court_id } => {
+                self.courts.retain(|court| *court != court_id);
+                self.pool_courts.retain(|(_, court)| *court != court_id);
+            }
             TournamentEvent::PoolCourtAssigned { pool_id, court_id } => {
                 self.pool_courts.retain(|(p, _)| *p != pool_id);
                 self.pool_courts.push((pool_id, court_id));
@@ -390,6 +410,11 @@ impl Tournament {
     #[cfg(test)]
     pub(super) fn pools(&self) -> &[Pool] {
         &self.pools
+    }
+
+    #[cfg(test)]
+    pub(super) fn courts(&self) -> &[CourtId] {
+        &self.courts
     }
 
     #[cfg(test)]

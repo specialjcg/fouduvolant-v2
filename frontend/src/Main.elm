@@ -589,6 +589,9 @@ update msg model =
         ConcedeMatch matchId winnerId ->
             ( model, concedeMatch model.api matchId winnerId )
 
+        CloseCourt courtId ->
+            withSel model (\s -> ( model, closeCourt model.api s.id courtId ))
+
         UnstartMatch matchId ->
             ( model, unstartMatch model.api matchId )
 

@@ -888,3 +888,88 @@ async fn a_late_team_cannot_reuse_a_team_id() {
 
     assert_eq!(err, TournamentError::DuplicateTeam);
 }
+
+async fn close_court(
+    t: &mut Tournament,
+    court_id: CourtId,
+) -> Result<Vec<TournamentEvent>, TournamentError> {
+    exec(t, TournamentCommand::CloseCourt { court_id }).await
+}
+
+#[tokio::test]
+async fn a_court_can_be_closed_during_the_pool_phase() {
+    let mut t = pool_phase(TeamId::new(), TeamId::new()).await;
+    let court_id = CourtId::new();
+    add_court(&mut t, court_id).await.unwrap();
+
+    let events = close_court(&mut t, court_id).await;
+
+    assert_eq!(events, Ok(vec![TournamentEvent::CourtClosed { court_id }]));
+}
+
+#[tokio::test]
+async fn a_court_can_be_closed_during_the_bracket_phase() {
+    let mut t = bracket_phase().await;
+    let court_id = CourtId::new();
+    add_court(&mut t, court_id).await.unwrap();
+
+    let events = close_court(&mut t, court_id).await;
+
+    assert_eq!(events, Ok(vec![TournamentEvent::CourtClosed { court_id }]));
+}
+
+#[tokio::test]
+async fn the_last_court_cannot_be_closed() {
+    let mut t = pool_phase(TeamId::new(), TeamId::new()).await;
+    let last = t.courts()[0];
+
+    let closed = close_court(&mut t, last).await;
+
+    assert_eq!(
+        closed,
+        Err(TournamentError::InvalidCourts("au moins un terrain est requis"))
+    );
+}
+
+#[tokio::test]
+async fn an_unknown_court_cannot_be_closed() {
+    let mut t = pool_phase(TeamId::new(), TeamId::new()).await;
+
+    let closed = close_court(&mut t, CourtId::new()).await;
+
+    assert_eq!(closed, Err(TournamentError::InvalidCourts("terrain inconnu")));
+}
+
+#[tokio::test]
+async fn a_court_cannot_be_closed_in_a_finished_tournament() {
+    let mut t = bracket_phase().await;
+    let court_id = CourtId::new();
+    add_court(&mut t, court_id).await.unwrap();
+    t.phase = Phase::Done;
+
+    let closed = close_court(&mut t, court_id).await;
+
+    assert_eq!(closed, Err(TournamentError::TournamentFinished));
+}
+
+#[tokio::test]
+async fn a_closed_court_leaves_the_courts_and_drops_its_pool_pins() {
+    let mut t = pool_phase(TeamId::new(), TeamId::new()).await;
+    let court_id = CourtId::new();
+    add_court(&mut t, court_id).await.unwrap();
+    let pool_id = t.pools()[0].id;
+    exec(&mut t, TournamentCommand::AssignPoolCourt { pool_id, court_id }).await.unwrap();
+
+    close_court(&mut t, court_id).await.unwrap();
+
+    assert_eq!((t.courts().contains(&court_id), t.pinned_pools()), (false, Vec::new()));
+}
+
+#[test]
+fn a_closed_court_is_stored_under_its_own_name() {
+    use cqrs_es::DomainEvent;
+
+    let event = TournamentEvent::CourtClosed { court_id: CourtId::new() };
+
+    assert_eq!(event.event_type(), "CourtClosed");
+}

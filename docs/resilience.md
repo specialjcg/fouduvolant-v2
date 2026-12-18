@@ -35,12 +35,8 @@ Chaque scénario joue une journée complète (poules → tableau → fin) par le
 
 | # | Faille | Test | Effet sur le terrain |
 |---|---|---|---|
-| F1 | **Impossible de fermer un terrain** après la préparation (`ConfigureCourts` réservé au brouillon, pas de retrait) | `a_court_can_be_closed_during_the_pools` (`should_panic` tant que la faille existe) | Un terrain perdu reste dans le dispatch, qui continue d'y envoyer des matchs |
+| F1 | ~~**Impossible de fermer un terrain**~~ — **corrigée** (2026-12-18) : « ✕ » sur le terrain (poules et tableau, sauf le dernier), avec confirmation ; son match en cours repart en attente en tête de file, le dispatch ne l'utilise plus | `a_closed_court_hands_its_live_match_back_to_the_queue`, `a_closed_court_receives_no_more_matches` | — |
 | F2 | ~~**Équipe en retard**~~ — **corrigée** (2026-12-18) : « ⏭ Reporter » libère le terrain et renvoie le match en fin de file ; le terrain prend le suivant (« ↺ Annuler » reste pour un démarrage par erreur) | `a_match_postponed_for_a_late_team_is_replaced_on_its_court`, `postpone_sends_the_match_behind_every_waiting_match` | — |
 | F3 | ~~**Repos bloquant**~~ — **corrigée** (2026-12-18) : quand aucun terrain ne joue, le repos est levé et les matchs en attente partent | `rest_is_waived_when_no_court_is_playing`, simulateur (aucun lancement à la main) | — |
 | F4 | ~~**Aucune équipe ne peut entrer après la préparation**~~ — **corrigée** (2026-12-18) : pendant les poules, l'organisateur inscrit l'équipe dans la poule de son choix, ses matchs contre chaque équipe de la poule sont ajoutés ; refusé pendant le tableau | `a_late_team_gets_a_match_against_each_team_of_its_pool` | — |
 | F5 | ~~**Terrain libre laissé vide**~~ — **corrigée** (2026-12-18) : les terrains libres choisissent leur prochain match avant les terrains occupés | `an_added_court_takes_the_next_waiting_match`, `a_free_court_takes_the_only_waiting_match_before_a_busy_court` | — |
-
-## Questions ouvertes
-
-- F1 : un match en cours sur le terrain fermé, on le déplace (choix) ou on le remet en attente ?

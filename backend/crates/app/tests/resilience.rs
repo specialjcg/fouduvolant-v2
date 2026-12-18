@@ -515,26 +515,48 @@ async fn a_court_added_during_the_bracket_takes_bracket_matches() {
 // --- 6. Court lost ---------------------------------------------------------
 
 #[tokio::test]
-#[ignore = "F1 in docs/resilience.md; requires a running PostgreSQL"]
-#[should_panic(expected = "NotInDraft")]
-async fn a_court_can_be_closed_during_the_pools() {
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn a_closed_court_hands_its_live_match_back_to_the_queue() {
     let app = connected_app().await;
     let day = pool_day(&app, 8, 2, 3).await;
-    let view = app
+    app.dispatch_courts(day.t_id).await.expect("dispatch");
+    let live = matches(&app, day.t_id)
+        .await
+        .into_iter()
+        .find(|m| m.status == SchedStatus::Playing)
+        .expect("a live match");
+    let closed = live.court.expect("live match has a court");
+
+    app.close_court(day.t_id, closed).await.expect("close");
+
+    let requeued = matches(&app, day.t_id)
+        .await
+        .into_iter()
+        .find(|m| m.id == live.id)
+        .expect("match still exists");
+    assert_eq!((requeued.status, requeued.court), (SchedStatus::Pending, None));
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn a_closed_court_receives_no_more_matches() {
+    let app = connected_app().await;
+    let day = pool_day(&app, 8, 2, 3).await;
+    let closed = app
         .tournament_view(day.t_id)
         .await
         .expect("view")
-        .expect("tournament exists");
-    let kept = view.courts[..2].to_vec();
+        .expect("tournament exists")
+        .courts[2];
+    app.close_court(day.t_id, closed).await.expect("close");
 
-    let closed = app
-        .tournament(
-            day.t_id,
-            TournamentCommand::ConfigureCourts { courts: kept },
-        )
-        .await;
+    let run = play_out(&app, day.t_id, |_| async {}).await;
 
-    assert!(closed.is_ok(), "fermer un terrain est refusé : {closed:?}");
+    assert_clean(&run);
+    assert!(
+        matches(&app, day.t_id).await.iter().all(|m| m.court != Some(closed)),
+        "a match was sent to the closed court"
+    );
 }
 
 // --- 7. Late team: match pulled off its court ------------------------------

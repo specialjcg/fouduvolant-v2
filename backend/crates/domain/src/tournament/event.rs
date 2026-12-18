@@ -68,6 +68,11 @@ pub enum TournamentEvent {
         /// Identity of the new court.
         court_id: CourtId,
     },
+    /// A court was closed; pools pinned to it lose their pin.
+    CourtClosed {
+        /// Identity of the closed court.
+        court_id: CourtId,
+    },
     /// A pool was pinned to a court.
     PoolCourtAssigned {
         /// Pool assigned.
@@ -109,6 +114,7 @@ impl DomainEvent for TournamentEvent {
             TournamentEvent::TeamJoinedPool { .. } => "TeamJoinedPool",
             TournamentEvent::CourtsConfigured { .. } => "CourtsConfigured",
             TournamentEvent::CourtAdded { .. } => "CourtAdded",
+            TournamentEvent::CourtClosed { .. } => "CourtClosed",
             TournamentEvent::PoolCourtAssigned { .. } => "PoolCourtAssigned",
             TournamentEvent::PoolPhaseStarted => "PoolPhaseStarted",
             TournamentEvent::BracketPhaseStarted => "BracketPhaseStarted",

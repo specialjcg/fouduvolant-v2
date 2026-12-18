@@ -21,6 +21,9 @@ dangerAction danger =
         ResetMatchDanger matchId ->
             ResetMatch matchId
 
+        CloseCourtDanger courtId _ ->
+            CloseCourt courtId
+
 
 type alias Wording =
     { title : String
@@ -54,6 +57,12 @@ describe danger =
             { title = "Réinitialiser ce match ?"
             , body = [ text "Son score sera effacé et les matchs suivants du tableau qui en dépendent seront remis à zéro." ]
             , confirmLabel = "Réinitialiser le match"
+            }
+
+        CloseCourtDanger _ number ->
+            { title = "Fermer le terrain " ++ String.fromInt number ++ " ?"
+            , body = [ text "Il ne recevra plus de match ; un match en cours dessus repart en attente, en tête de file." ]
+            , confirmLabel = "Fermer le terrain"
             }
 
 

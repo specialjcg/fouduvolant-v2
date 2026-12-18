@@ -39,6 +39,7 @@ type Danger
     | ResetTournamentDanger
     | ResetBracketDanger
     | ResetMatchDanger String
+    | CloseCourtDanger String Int
 
 
 {-| State of the currently selected tournament. -}
@@ -308,6 +309,7 @@ type Msg
     | ConcedeMatch String String
     | ToggleForfeit String
     | UnstartMatch String
+    | CloseCourt String
     | PostponeMatch String
     | MoveMatch String String
     | SetScheduleSearch String

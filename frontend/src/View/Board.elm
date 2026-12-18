@@ -1,4 +1,4 @@
-module View.Board exposing (addCourtButton, laneStatus, postponeButton, resetMatchButton, restNote, bracketControls, courtPicker, courtQueue, launchButtons, previewNode, viewBoard)
+module View.Board exposing (addCourtButton, closeCourtButton, laneStatus, postponeButton, resetMatchButton, restNote, bracketControls, courtPicker, courtQueue, launchButtons, previewNode, viewBoard)
 
 import Dict exposing (Dict)
 import Html exposing (..)
@@ -54,6 +54,21 @@ addCourtButton phase =
     else
         text ""
 
+
+
+{-| A court lost mid-event (net broken, hall taken back); the last one stays. -}
+closeCourtButton : { phase : String, courtCount : Int } -> ( Int, String ) -> Html Msg
+closeCourtButton { phase, courtCount } ( idx, courtId ) =
+    if (phase == "PoolPhase" || phase == "BracketPhase") && courtCount > 1 then
+        button
+            [ class "secondary forfeit-mini"
+            , Html.Attributes.title "Fermer ce terrain"
+            , onClick (AskDanger (CloseCourtDanger courtId (idx + 1)))
+            ]
+            [ text "✕" ]
+
+    else
+        text ""
 
 
 {-| The next waiting matches the forecast plans on `court`, soonest first. -}
@@ -145,6 +160,7 @@ viewLane now zone showPast s names idx cp =
         [ div [ class "lane-head" ]
             [ span [ class "lane-name" ] [ text ("Terrain " ++ String.fromInt (idx + 1)) ]
             , span [ class badgeClass ] [ text badgeText ]
+            , closeCourtButton { phase = s.view.phase, courtCount = List.length s.view.courts } ( idx, cp.court )
             ]
         , div [ class "track" ]
             (if List.isEmpty nodes then

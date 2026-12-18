@@ -477,6 +477,10 @@ pub(crate) fn fold_tournament_view(id: TournamentId, events: Vec<TournamentEvent
             }
             TournamentEvent::CourtsConfigured { courts } => view.courts = courts,
             TournamentEvent::CourtAdded { court_id } => view.courts.push(court_id),
+            TournamentEvent::CourtClosed { court_id } => {
+                view.courts.retain(|court| *court != court_id);
+                view.pool_courts.retain(|pin| pin.court != court_id);
+            }
             TournamentEvent::PoolCourtAssigned { pool_id, court_id } => {
                 view.pool_courts.retain(|pc| pc.pool != pool_id);
                 view.pool_courts.push(PoolCourtView {
