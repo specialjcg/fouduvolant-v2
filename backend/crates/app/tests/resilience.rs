@@ -319,6 +319,7 @@ async fn unfinished_bracket_nodes(app: &App, t_id: TournamentId) -> Vec<String> 
 
 fn assert_clean(run: &Run) {
     assert!(!run.stuck, "tournoi bloqué : {run:?}");
+    assert_eq!(run.started_by_hand, 0, "terrains vides sans relance à la main : {run:?}");
     assert!(
         run.broken.is_empty(),
         "invariants cassés : {:?}",

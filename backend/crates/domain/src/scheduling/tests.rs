@@ -323,12 +323,41 @@
 
     #[test]
     fn a_match_needing_rest_is_held_back_and_counted() {
+        let mut live = pending_match(0, pool(2), team(20), team(21));
+        live.status = SchedStatus::Playing;
+        let tired = pending_match(1, pool(1), team(10), team(11));
+        let plans = [
+            court_plan(court(1), None, Some((tired.id, true))),
+            court_plan(court(2), Some(live.id), None),
+        ];
+
+        let decision = decide_dispatch(&plans, &[live, tired]);
+
+        assert_eq!(decision, DispatchDecision { to_start: Vec::new(), resting: 1 });
+    }
+
+    #[test]
+    fn rest_is_waived_when_no_court_is_playing() {
         let tired = pending_match(0, pool(1), team(10), team(11));
         let plans = [court_plan(court(1), None, Some((tired.id, true)))];
 
-        let decision = decide_dispatch(&plans, &[tired]);
+        let decision = decide_dispatch(&plans, std::slice::from_ref(&tired));
 
-        assert_eq!(decision, DispatchDecision { to_start: Vec::new(), resting: 1 });
+        assert_eq!(decision, DispatchDecision { to_start: vec![(tired.id, court(1))], resting: 0 });
+    }
+
+    #[test]
+    fn rest_holds_when_a_rested_match_starts_in_the_same_pass() {
+        let fresh = pending_match(0, pool(1), team(10), team(11));
+        let tired = pending_match(1, pool(2), team(20), team(21));
+        let plans = [
+            court_plan(court(1), None, Some((fresh.id, false))),
+            court_plan(court(2), None, Some((tired.id, true))),
+        ];
+
+        let decision = decide_dispatch(&plans, &[fresh.clone(), tired]);
+
+        assert_eq!(decision, DispatchDecision { to_start: vec![(fresh.id, court(1))], resting: 1 });
     }
 
     #[test]

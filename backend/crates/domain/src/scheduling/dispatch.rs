@@ -493,9 +493,25 @@ pub struct DispatchDecision {
 
 /// Decide which planned matches start now: a free court starts its next match
 /// unless a team needs rest or is already on court (including a match started
-/// earlier in the same pass).
+/// earlier in the same pass). Rest is waived when no court would be playing
+/// otherwise, so the day never stalls with every court idle.
 #[must_use]
 pub fn decide_dispatch(plans: &[CourtPlan], views: &[MatchView]) -> DispatchDecision {
+    let decision = start_free_courts(plans, views, RestRule::Enforce);
+    let anything_playing = views.iter().any(|view| view.status == SchedStatus::Playing);
+    if decision.to_start.is_empty() && !anything_playing {
+        return start_free_courts(plans, views, RestRule::Waive);
+    }
+    decision
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RestRule {
+    Enforce,
+    Waive,
+}
+
+fn start_free_courts(plans: &[CourtPlan], views: &[MatchView], rest: RestRule) -> DispatchDecision {
     let mut on_court: HashSet<TeamId> = views
         .iter()
         .filter(|view| view.status == SchedStatus::Playing)
@@ -506,7 +522,7 @@ pub fn decide_dispatch(plans: &[CourtPlan], views: &[MatchView]) -> DispatchDeci
         let Some(next) = &court_plan.next else {
             continue;
         };
-        if next.needs_rest {
+        if next.needs_rest && rest == RestRule::Enforce {
             decision.resting += 1;
             continue;
         }
