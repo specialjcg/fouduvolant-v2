@@ -6,7 +6,11 @@ use domain::ids::TournamentId;
 use domain::tournament::{TournamentCommand, TournamentError};
 
 use crate::infrastructure::EventStore;
-use crate::{App, AppError, TournamentSummary};
+use std::collections::HashMap;
+
+use domain::tournament::TournamentEvent;
+
+use crate::{App, AppError, TournamentSummary, fold_tournament_view};
 
 impl App {
     /// Execute a command against a tournament aggregate.
@@ -26,10 +30,18 @@ impl App {
     /// # Errors
     /// Returns [`AppError`] on a database or deserialization failure.
     pub async fn list_tournaments(&self) -> Result<Vec<TournamentSummary>, AppError> {
+        let mut events_by_tournament: HashMap<String, Vec<TournamentEvent>> = HashMap::new();
+        for (id_str, payload) in self.db.events_of_type("Tournament").await? {
+            events_by_tournament
+                .entry(id_str)
+                .or_default()
+                .push(serde_json::from_value(payload)?);
+        }
         let mut out = Vec::new();
         for (id_str, created_at) in self.db.created_tournaments().await? {
             let id = TournamentId(id_str.parse().map_err(AppError::BadId)?);
-            if let Some(view) = self.tournament_view(id).await? {
+            let events = events_by_tournament.remove(&id_str).unwrap_or_default();
+            if let Some(view) = fold_tournament_view(id, events) {
                 out.push(TournamentSummary {
                     id,
                     name: view.name,

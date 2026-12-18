@@ -409,7 +409,7 @@ pub enum AppError {
 
 /// Fold a tournament's event stream into a [`TournamentView`];
 /// `None` when the stream is empty (no such tournament).
-fn fold_tournament_view(id: TournamentId, events: Vec<TournamentEvent>) -> Option<TournamentView> {
+pub(crate) fn fold_tournament_view(id: TournamentId, events: Vec<TournamentEvent>) -> Option<TournamentView> {
     if events.is_empty() {
         return None;
     }

@@ -22,6 +22,9 @@ const TOURNAMENT_MATCH_IDS: &str = "SELECT aggregate_id FROM events \
 pub trait EventStore {
     /// Payloads of one aggregate's events, in sequence order.
     async fn events_for(&self, agg_type: &str, agg_id: &str) -> Result<Vec<Value>, AppError>;
+    /// `(aggregate_id, payload)` of every event of one aggregate type, each
+    /// aggregate's events in sequence order.
+    async fn events_of_type(&self, agg_type: &str) -> Result<Vec<(String, Value)>, AppError>;
     /// `(aggregate_id, payload)` of every event of one tournament's matches,
     /// in global commit order.
     async fn tournament_match_events(
@@ -87,6 +90,22 @@ impl EventStore for Db {
         let mut out = Vec::with_capacity(rows.len());
         for row in rows {
             out.push(row.try_get::<Value, _>("payload")?);
+        }
+        Ok(out)
+    }
+
+    async fn events_of_type(&self, agg_type: &str) -> Result<Vec<(String, Value)>, AppError> {
+        let rows = sqlx::query(
+            "SELECT aggregate_id, payload FROM events \
+             WHERE aggregate_type = $1 \
+             ORDER BY aggregate_id, sequence",
+        )
+        .bind(agg_type)
+        .fetch_all(&self.pool)
+        .await?;
+        let mut out = Vec::with_capacity(rows.len());
+        for row in rows {
+            out.push((row.try_get::<String, _>("aggregate_id")?, row.try_get::<Value, _>("payload")?));
         }
         Ok(out)
     }
