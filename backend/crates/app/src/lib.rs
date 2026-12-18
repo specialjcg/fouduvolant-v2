@@ -293,21 +293,10 @@ impl App {
         &self,
         tournament_id: TournamentId,
     ) -> Result<std::collections::HashMap<PoolId, CourtId>, AppError> {
-        let mut map = std::collections::HashMap::new();
-        for ev in self.tournament_events(tournament_id).await? {
-            match ev {
-                // Regenerating pools drops pins for pools that no longer exist.
-                TournamentEvent::PoolsGenerated { pools } => {
-                    let ids: std::collections::HashSet<_> = pools.iter().map(|p| p.id).collect();
-                    map.retain(|p, _| ids.contains(p));
-                }
-                TournamentEvent::PoolCourtAssigned { pool_id, court_id } => {
-                    map.insert(pool_id, court_id);
-                }
-                _ => {}
-            }
-        }
-        Ok(map)
+        let view = self.tournament_view(tournament_id).await?;
+        Ok(view
+            .map(|view| view.pool_courts.into_iter().map(|pin| (pin.pool, pin.court)).collect())
+            .unwrap_or_default())
     }
 
     /// Execute a command against a tournament's bracket aggregate.
@@ -338,20 +327,13 @@ impl App {
         Ok(events)
     }
 
-    /// Fold a tournament's events to its current courts (configured, then added).
+    /// A tournament's current courts.
     async fn tournament_courts(
         &self,
         tournament_id: TournamentId,
     ) -> Result<Vec<CourtId>, AppError> {
-        let mut courts = Vec::new();
-        for ev in self.tournament_events(tournament_id).await? {
-            match ev {
-                TournamentEvent::CourtsConfigured { courts: configured } => courts = configured,
-                TournamentEvent::CourtAdded { court_id } => courts.push(court_id),
-                _ => {}
-            }
-        }
-        Ok(courts)
+        let view = self.tournament_view(tournament_id).await?;
+        Ok(view.map(|view| view.courts).unwrap_or_default())
     }
 
     /// Tournament a match was scheduled in, or `None` for an unknown match.
