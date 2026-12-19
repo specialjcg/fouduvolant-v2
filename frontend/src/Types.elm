@@ -16,7 +16,7 @@ type alias Model =
     , newName : String
     , listSearch : String
     , err : Maybe String
-    , wantStep : Step
+    , wantStep : Maybe Step
     , showPast : Bool
     , now : Time.Posix
     , zone : Time.Zone

@@ -49,10 +49,10 @@ init flags =
 
         want =
             if flags.public then
-                StepSchedule
+                Just StepSchedule
 
             else
-                parts |> List.drop 1 |> List.head |> Maybe.map stepFromString |> Maybe.withDefault StepTeams
+                parts |> List.drop 1 |> List.head |> Maybe.map stepFromString
     in
     ( { api = flags.apiBase
       , tournaments = []
@@ -108,13 +108,13 @@ update msg model =
             ( { model | listSearch = search }, Cmd.none )
 
         Created (Ok id) ->
-            ( { model | newName = "" }, Cmd.batch [ loadTournaments model.api, openCmds model.api id ] )
+            ( { model | newName = "", wantStep = Nothing }, Cmd.batch [ loadTournaments model.api, openCmds model.api id ] )
 
         Created (Err e) ->
             ( { model | err = Just (ApiError.toMessage e) }, Cmd.none )
 
         OpenT id ->
-            ( model, openCmds model.api id )
+            ( { model | wantStep = Nothing }, openCmds model.api id )
 
         DeleteTournament id ->
             ( model, deleteTournament model.api id )
@@ -140,7 +140,19 @@ update msg model =
             ( { model | sel = Nothing }, loadTournaments model.api )
 
         GotView (Ok v) ->
-            ( { model | sel = Just (mergeView model.wantStep model.sel v) }, Cmd.none )
+            let
+                opened =
+                    { model | sel = Just (mergeView model.wantStep model.sel v) }
+            in
+            -- The board, standings and schedule raced this view on opening and
+            -- were dropped for lack of a selected tournament: fetch them again.
+            ( opened
+            , if model.sel == Nothing then
+                refreshBoard opened
+
+              else
+                Cmd.none
+            )
 
         GotView (Err e) ->
             ( { model | err = Just (ApiError.toMessage e) }, Cmd.none )
@@ -676,7 +688,7 @@ update msg model =
 
 
 {-| Keep transient input fields when a fresh TView arrives. -}
-mergeView : Step -> Maybe Sel -> TView -> Sel
+mergeView : Maybe Step -> Maybe Sel -> TView -> Sel
 mergeView wantStep prev v =
     case prev of
         Just s ->
@@ -700,7 +712,7 @@ mergeView wantStep prev v =
             , bracket = []
             , perPool = "2"
             , totalQualified = ""
-            , step = wantStep
+            , step = openingStep wantStep v.phase
             , numPools = String.fromInt (suggestPools (List.length v.teams))
             , editing = Nothing
             , dragged = Nothing

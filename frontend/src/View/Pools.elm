@@ -227,11 +227,16 @@ poolMatrix names matches teams =
         table [ Html.Attributes.style "margin-top" ".5rem" ]
             (tr []
                 (th [] [ text "" ]
-                    :: List.indexedMap (\index _ -> th [] [ text (String.fromInt (index + 1)) ]) teams
-                    ++ [ th [] [ text "V" ], th [] [ text "D" ], th [] [ text "Pts" ], th [] [ text "Diff" ] ]
+                    :: List.map centredHeader
+                        (List.indexedMap (\index _ -> String.fromInt (index + 1)) teams ++ [ "V", "D", "Pts", "Diff" ])
                 )
                 :: List.indexedMap (matrixRow names matches teams) teams
             )
+
+
+centredHeader : String -> Html Msg
+centredHeader label =
+    th [ Html.Attributes.style "text-align" "center" ] [ text label ]
 
 
 {-| Pool team ids ordered by the server-computed standings (BWF tiebreakers);

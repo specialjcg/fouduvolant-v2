@@ -205,6 +205,27 @@ clockAt zone base etaMin =
     pad (Time.toHour zone p) ++ "h" ++ pad (Time.toMinute zone p)
 
 
+{-| Tab shown when a tournament opens: the one named in the link, otherwise
+the one the organiser needs in the current phase. -}
+openingStep : Maybe Step -> String -> Step
+openingStep linked phase =
+    case ( linked, phase ) of
+        ( Just step, _ ) ->
+            step
+
+        ( Nothing, "PoolPhase" ) ->
+            StepBoard
+
+        ( Nothing, "BracketPhase" ) ->
+            StepBoard
+
+        ( Nothing, "Finished" ) ->
+            StepRanking
+
+        ( Nothing, _ ) ->
+            StepTeams
+
+
 stepAfterPhaseChange : String -> String -> Step -> Step
 stepAfterPhaseChange previousPhase newPhase step =
     if previousPhase == "Draft" && newPhase == "PoolPhase" then
