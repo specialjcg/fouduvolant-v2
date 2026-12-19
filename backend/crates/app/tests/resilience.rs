@@ -938,6 +938,12 @@ fn swept_team_counts() -> std::ops::RangeInclusive<usize> {
         .unwrap_or(6..=48)
 }
 
+/// `SIM_COURTS=n` plays every day on exactly `n` courts: no court is added
+/// or closed by an incident.
+fn fixed_court_count() -> Option<usize> {
+    std::env::var("SIM_COURTS").ok()?.parse().ok()
+}
+
 /// Rounds allowed for one full day: every match ends on its own round.
 const STAGGERED_ROUNDS: usize = 3000;
 
@@ -948,7 +954,10 @@ async fn incident(app: &App, day: &Day, dice: &mut Dice) {
     if dice.roll(100) >= INCIDENT_PERCENT {
         return;
     }
-    let kind = dice.roll(6);
+    let mut kind = dice.roll(6);
+    if fixed_court_count().is_some() && (kind == 1 || kind == 4) {
+        kind = 2;
+    }
     let team = day.teams[dice.roll(day.teams.len() as u64) as usize];
     let pick = dice.roll(1000) as usize;
     let board = matches(app, day.t_id).await;
@@ -1067,7 +1076,7 @@ async fn full_days_from_6_to_48_teams_keep_every_rule() {
     for teams in swept_team_counts() {
         let mut dice = Dice((teams as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
         let pools = teams.div_ceil(6);
-        let courts = (teams / 4).clamp(2, 10);
+        let courts = fixed_court_count().unwrap_or((teams / 4).clamp(2, 10));
         let day = pool_day(&app, teams, pools, courts).await;
         let run = play_staggered(&app, &day, &mut dice).await;
         let mut broken = run.broken.clone();
