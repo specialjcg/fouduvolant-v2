@@ -194,6 +194,8 @@ fn pick_for_court(
 /// of its pool (explicit `pool_court_map`, else the greedy default). Within a
 /// court, finished matches come first (by completion order), then the one in
 /// progress, then the pending ones in creation order — giving the "prévisionnel".
+/// The match the court plan picks next for a court leads that court's waiting
+/// list, so a free court is always shown a match it can start now.
 #[must_use]
 pub fn forecast(
     matches: &[MatchView],
@@ -219,19 +221,35 @@ pub fn forecast(
     let home_court = |m: &MatchView| -> Option<CourtId> {
         m.court.or_else(|| m.pool.and_then(|p| map.get(&p).copied()))
     };
+    // A match already sent to a court stays there.
+    let sent: HashSet<MatchId> = matches
+        .iter()
+        .filter(|m| m.court.is_some())
+        .map(|m| m.id)
+        .collect();
+    let planned_next: HashMap<MatchId, CourtId> = plan(matches, courts, pool_court_map)
+        .into_iter()
+        .filter_map(|lane| lane.next.map(|next| (next.match_id, lane.court)))
+        .filter(|(match_id, _)| !sent.contains(match_id))
+        .collect();
     let spread = if has_pins {
         HashMap::new()
     } else {
-        spread_unplaced_matches(matches, courts, &home_court)
+        spread_unplaced_matches(matches, courts, &home_court, &planned_next)
     };
     let court_of = |m: &MatchView| -> Option<CourtId> {
-        spread.get(&m.id).copied().or_else(|| home_court(m))
+        planned_next
+            .get(&m.id)
+            .or_else(|| spread.get(&m.id))
+            .copied()
+            .or_else(|| home_court(m))
     };
     let rank = |m: &MatchView| -> (u8, u32) {
         match m.status {
             SchedStatus::Done => (0, m.done_order.unwrap_or(0)),
             SchedStatus::Playing => (1, m.seq),
-            SchedStatus::Pending => (2, m.seq),
+            SchedStatus::Pending if planned_next.contains_key(&m.id) => (2, m.seq),
+            SchedStatus::Pending => (3, m.seq),
         }
     };
 
@@ -249,11 +267,13 @@ pub fn forecast(
 /// Without pinned pools any free court serves any pool, so the waiting matches
 /// not yet tied to a court go, in creation order, to the court with the
 /// shortest queue (the match in progress included); ties prefer the pool's
-/// home court, then court order.
+/// home court, then court order. Matches already planned next on a court count
+/// in that court's queue.
 fn spread_unplaced_matches(
     matches: &[MatchView],
     courts: &[CourtId],
     home_court: &impl Fn(&MatchView) -> Option<CourtId>,
+    planned_next: &HashMap<MatchId, CourtId>,
 ) -> HashMap<MatchId, CourtId> {
     let mut queue_length: HashMap<CourtId, usize> = courts.iter().map(|&c| (c, 0)).collect();
     for m in matches {
@@ -263,10 +283,19 @@ fn spread_unplaced_matches(
             }
         }
     }
+    for c in planned_next.values() {
+        if let Some(length) = queue_length.get_mut(c) {
+            *length += 1;
+        }
+    }
 
     let mut unplaced: Vec<&MatchView> = matches
         .iter()
-        .filter(|m| m.status == SchedStatus::Pending && m.court.is_none())
+        .filter(|m| {
+            m.status == SchedStatus::Pending
+                && m.court.is_none()
+                && !planned_next.contains_key(&m.id)
+        })
         .collect();
     unplaced.sort_by_key(|m| m.seq);
 

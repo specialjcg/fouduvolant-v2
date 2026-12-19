@@ -184,7 +184,38 @@ async fn broken_invariants(app: &App, t_id: TournamentId) -> Vec<String> {
             .filter(|m| forfeited.contains(&m.team_a) || forfeited.contains(&m.team_b))
             .map(|m| format!("match {} en attente avec une équipe forfait", m.id.0)),
     );
+    broken.extend(unplayable_proposals(app, t_id).await);
     broken
+}
+
+/// A free court must not show first a match whose team is on another court
+/// while the plan holds a match it can start now.
+async fn unplayable_proposals(app: &App, t_id: TournamentId) -> Vec<String> {
+    let board = app.board(t_id).await.expect("board");
+    let schedule = app.schedule(t_id).await.expect("schedule");
+    let on_court: HashSet<TeamId> = board
+        .matches
+        .iter()
+        .filter(|m| m.status == SchedStatus::Playing)
+        .flat_map(|m| [m.team_a, m.team_b])
+        .collect();
+    board
+        .courts
+        .iter()
+        .filter(|lane| lane.current.is_none() && lane.next.is_some())
+        .filter_map(|lane| {
+            let first = schedule
+                .iter()
+                .find(|forecast| forecast.court == lane.court)?
+                .matches
+                .iter()
+                .find(|m| m.status == SchedStatus::Pending)?;
+            let shown = board.matches.iter().find(|m| m.id == first.id)?;
+            (on_court.contains(&shown.team_a) || on_court.contains(&shown.team_b)).then(|| {
+                format!("terrain libre : match {} proposé alors qu'une équipe joue", shown.id.0)
+            })
+        })
+        .collect()
 }
 
 /// Score every live match (side A wins, loser at `loser_points`).
@@ -890,6 +921,174 @@ async fn random_disruptions_never_break_the_day() {
                 "seed {seed} ({teams} équipes, {pools} poules, {courts} terrains) : {run:?}"
             ));
         }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+// --- 9. Full days, 6 to 48 teams, matches ending one by one -----------------
+
+/// Team counts swept by the full-day test; `SIM_TEAMS=lo..hi` narrows it.
+fn swept_team_counts() -> std::ops::RangeInclusive<usize> {
+    std::env::var("SIM_TEAMS")
+        .ok()
+        .and_then(|range| {
+            let (low, high) = range.split_once("..")?;
+            Some(low.parse().ok()?..=high.parse().ok()?)
+        })
+        .unwrap_or(6..=48)
+}
+
+/// Rounds allowed for one full day: every match ends on its own round.
+const STAGGERED_ROUNDS: usize = 3000;
+
+/// Chance, out of 100, that an incident happens before a match ends.
+const INCIDENT_PERCENT: u64 = 6;
+
+async fn incident(app: &App, day: &Day, dice: &mut Dice) {
+    if dice.roll(100) >= INCIDENT_PERCENT {
+        return;
+    }
+    let kind = dice.roll(6);
+    let team = day.teams[dice.roll(day.teams.len() as u64) as usize];
+    let pick = dice.roll(1000) as usize;
+    let board = matches(app, day.t_id).await;
+    let live: Vec<&MatchView> = board
+        .iter()
+        .filter(|m| m.status == SchedStatus::Playing)
+        .collect();
+    let (courts, closing) = courts_of(app, day.t_id).await;
+    match kind {
+        0 => {
+            if forfeited_teams(app, day.t_id).await.len() < day.teams.len() / 8 + 1 {
+                app.forfeit_team(day.t_id, team).await.expect("forfeit");
+            }
+        }
+        1 => {
+            app.tournament(
+                day.t_id,
+                TournamentCommand::AddCourt {
+                    court_id: CourtId::new(),
+                },
+            )
+            .await
+            .expect("add court");
+        }
+        2 => {
+            if let Some(m) = live.get(pick % live.len().max(1)) {
+                app.unstart_match(m.id).await.expect("unstart");
+            }
+        }
+        3 => {
+            if let Some(m) = live.get(pick % live.len().max(1)) {
+                app.postpone_match(m.id).await.expect("postpone");
+            }
+        }
+        4 => {
+            let open = courts.len() - closing.len();
+            if let (true, Some(m)) = (open > 1, live.get(pick % live.len().max(1))) {
+                let court = m.court.expect("live match has a court");
+                if !closing.contains(&court) {
+                    app.close_court_after_match(day.t_id, court)
+                        .await
+                        .expect("close after match");
+                }
+            }
+        }
+        _ => {
+            if !bracket_drawn(&board) {
+                let done: Vec<&MatchView> = board
+                    .iter()
+                    .filter(|m| m.status == SchedStatus::Done && m.pool.is_some())
+                    .collect();
+                if let Some(m) = done.get(pick % done.len().max(1)) {
+                    app.resubmit_score_cascading(m.id, 3, WINNING_POINTS)
+                        .await
+                        .expect("correct");
+                }
+            }
+        }
+    }
+}
+
+/// Play a whole day where live matches end one at a time, the oldest first, as
+/// in a real hall; rules are checked before and after every dispatch.
+async fn play_staggered(app: &App, day: &Day, dice: &mut Dice) -> Run {
+    let t_id = day.t_id;
+    let mut run = Run::default();
+    for round in 0..STAGGERED_ROUNDS {
+        incident(app, day, dice).await;
+        let board = matches(app, t_id).await;
+        if all_pool_matches_done(&board) && !bracket_drawn(&board) {
+            app.generate_bracket(t_id, 2, None).await.expect("draw");
+        }
+        run.broken.extend(broken_invariants(app, t_id).await);
+        let report = app.dispatch_courts(t_id).await.expect("dispatch");
+        let board = matches(app, t_id).await;
+        let live: Vec<&MatchView> = board
+            .iter()
+            .filter(|m| m.status == SchedStatus::Playing)
+            .collect();
+        let waiting = board.iter().any(|m| m.status == SchedStatus::Pending);
+        if report.started.is_empty() && live.is_empty() && waiting {
+            run.stalls.push(format!("round {round} resting={}", report.resting));
+            if start_by_hand(app, t_id).await {
+                run.started_by_hand += 1;
+            } else {
+                run.stuck = true;
+                return run;
+            }
+        }
+        run.broken.extend(broken_invariants(app, t_id).await);
+        let board = matches(app, t_id).await;
+        if let Some(oldest) = board
+            .iter()
+            .filter(|m| m.status == SchedStatus::Playing)
+            .min_by_key(|m| m.started_at.unwrap_or(i64::MAX))
+        {
+            app.submit_score(oldest.id, WINNING_POINTS, (round % 19) as u8)
+                .await
+                .expect("score");
+        }
+        let board = matches(app, t_id).await;
+        if bracket_drawn(&board) && board.iter().all(|m| m.status == SchedStatus::Done) {
+            run.broken.extend(unfinished_bracket_nodes(app, t_id).await);
+            return run;
+        }
+    }
+    run.stuck = true;
+    run
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL); several minutes"]
+async fn full_days_from_6_to_48_teams_keep_every_rule() {
+    let app = connected_app().await;
+    let mut failures = Vec::new();
+    for teams in swept_team_counts() {
+        let mut dice = Dice((teams as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        let pools = teams.div_ceil(6);
+        let courts = (teams / 4).clamp(2, 10);
+        let day = pool_day(&app, teams, pools, courts).await;
+        let run = play_staggered(&app, &day, &mut dice).await;
+        let mut broken = run.broken.clone();
+        broken.sort();
+        broken.dedup();
+        eprintln!(
+            "{teams} équipes, {pools} poules, {courts} terrains : bloqué={} relances={} règles cassées={}",
+            run.stuck,
+            run.started_by_hand,
+            broken.len()
+        );
+        if run.stuck || run.started_by_hand > 0 || !broken.is_empty() {
+            failures.push(format!(
+                "{teams} équipes ({pools} poules, {courts} terrains) : bloqué={} relances={} {:?} {:?}",
+                run.stuck,
+                run.started_by_hand,
+                run.stalls.iter().take(3).collect::<Vec<_>>(),
+                broken.iter().take(5).collect::<Vec<_>>()
+            ));
+        }
+        app.delete_tournament(day.t_id).await.expect("cleanup");
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

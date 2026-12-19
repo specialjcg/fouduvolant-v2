@@ -322,6 +322,25 @@
     }
 
     #[test]
+    fn a_free_court_is_forecast_a_match_it_can_start_now() {
+        let p = pool(1);
+        let mut live = pending_match(0, p, team(10), team(11));
+        live.status = SchedStatus::Playing;
+        live.court = Some(court(2));
+        let with_busy_team = pending_match(1, p, team(10), team(12));
+        let free_teams = pending_match(2, p, team(13), team(14));
+        let matches = [live, with_busy_team, free_teams.clone()];
+
+        let lanes = forecast(&matches, &[court(1), court(2)], &HashMap::new());
+
+        let first_on_free_court = lanes
+            .iter()
+            .find(|(c, _)| *c == court(1))
+            .and_then(|(_, ids)| ids.first().copied());
+        assert_eq!(first_on_free_court, Some(free_teams.id));
+    }
+
+    #[test]
     fn a_free_court_starts_its_next_match() {
         let ready = pending_match(0, pool(1), team(10), team(11));
         let plans = [court_plan(court(1), None, Some((ready.id, false)))];
