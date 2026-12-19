@@ -24,7 +24,7 @@ use domain::ids::{CourtId, MatchId, PoolId, TeamId, TournamentId};
 use domain::matches::{Match, MatchCommand, MatchError, MatchEvent};
 use domain::projections::MatchProjection;
 use domain::scheduling::{CourtPlan, MatchView, SchedStatus};
-use domain::score::MatchFormat;
+use domain::score::{MatchFormat, ScoringRule};
 use domain::tournament::{Phase, Pool as DomainPool, Tournament, TournamentEvent};
 
 /// A team arriving once the pools are under way, and the pool it joins.
@@ -100,6 +100,9 @@ pub struct TournamentView {
     /// Courts that close once their live match ends; they take no new match.
     #[serde(default)]
     pub closing_courts: Vec<CourtId>,
+    /// How strictly entered scores must follow the BWF rules.
+    #[serde(default)]
+    pub scoring_rule: ScoringRule,
     /// Manual pool→court assignments.
     pub pool_courts: Vec<PoolCourtView>,
     /// Pool match format.
@@ -424,6 +427,7 @@ pub(crate) fn fold_tournament_view(id: TournamentId, events: Vec<TournamentEvent
         pools: Vec::new(),
         courts: Vec::new(),
         closing_courts: Vec::new(),
+        scoring_rule: ScoringRule::Bwf,
         pool_courts: Vec::new(),
         pool_format: MatchFormat::BestOf1,
         bracket_format: MatchFormat::BestOf3,
@@ -502,6 +506,9 @@ pub(crate) fn fold_tournament_view(id: TournamentId, events: Vec<TournamentEvent
             }
             TournamentEvent::CourtClosingCancelled { court_id } => {
                 view.closing_courts.retain(|court| *court != court_id);
+            }
+            TournamentEvent::ScoringRuleSet { rule } => {
+                view.scoring_rule = rule;
             }
             TournamentEvent::PoolCourtAssigned { pool_id, court_id } => {
                 view.pool_courts.retain(|pc| pc.pool != pool_id);

@@ -125,6 +125,21 @@ keepCourt api tid courtId =
     postEmpty api ("/tournaments/" ++ tid ++ "/courts/" ++ courtId ++ "/keep") (E.object [])
 
 
+setScoringRule : String -> String -> ScoringRule -> Cmd Msg
+setScoringRule api tid rule =
+    postEmpty api ("/tournaments/" ++ tid ++ "/scoring-rule") (E.object [ ( "rule", E.string (scoringRuleName rule) ) ])
+
+
+scoringRuleName : ScoringRule -> String
+scoringRuleName rule =
+    case rule of
+        Bwf ->
+            "Bwf"
+
+        Free ->
+            "Free"
+
+
 loadBracket : String -> String -> Cmd Msg
 loadBracket api id =
     Http.get

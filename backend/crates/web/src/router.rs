@@ -61,6 +61,7 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         .route("/tournaments/{id}/bracket/advance", post(advance_bracket))
         .route("/tournaments/{id}/bracket/reset", post(reset_bracket))
         .route("/tournaments/{id}/bracket-format", post(set_bracket_format))
+        .route("/tournaments/{id}/scoring-rule", post(set_scoring_rule))
         .route("/tournaments/{id}/bracket-round-format", post(set_bracket_round_format))
         .route("/matches/{id}/start", post(start_match))
         .route("/matches/{id}/sets", post(record_set))

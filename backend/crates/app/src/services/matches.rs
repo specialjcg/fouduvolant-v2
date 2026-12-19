@@ -4,7 +4,7 @@
 use domain::ids::{CourtId, MatchId, TeamId, TournamentId};
 use domain::matches::MatchCommand;
 use domain::scheduling::{decide_dispatch, plan, SchedStatus};
-use domain::score::SetScore;
+use domain::score::{ScoringRule, SetScore};
 use domain::tournament::TournamentCommand;
 
 use crate::{App, AppError, DispatchReport};
@@ -134,6 +134,32 @@ impl App {
         .await
         .map_err(|e| AppError::Command(e.to_string()))?;
         self.close_freed_courts(tournament_id).await
+    }
+
+    /// Choose how strictly scores follow the BWF rules, at any time.
+    ///
+    /// # Errors
+    /// Returns [`AppError`] on a database / command failure.
+    pub async fn set_scoring_rule(
+        &self,
+        tournament_id: TournamentId,
+        rule: ScoringRule,
+    ) -> Result<(), AppError> {
+        self.tournament(tournament_id, TournamentCommand::SetScoringRule { rule })
+            .await
+            .map_err(|e| AppError::Command(e.to_string()))
+    }
+
+    async fn scoring_rule_of(&self, match_id: MatchId) -> Result<ScoringRule, AppError> {
+        let projection = self.match_projection_around(match_id).await?;
+        let tournament_id = projection
+            .get(match_id)
+            .ok_or(AppError::NotFound("match"))?
+            .tournament;
+        Ok(self
+            .tournament_view(tournament_id)
+            .await?
+            .map_or(ScoringRule::Bwf, |view| view.scoring_rule))
     }
 
     /// Keep a court that was set to close after its match.
@@ -339,6 +365,9 @@ impl App {
     /// [`AppError`] on a command / store failure.
     pub async fn submit_score(&self, match_id: MatchId, a: u8, b: u8) -> Result<(), AppError> {
         if SetScore::new(a, b).is_err() {
+            if self.scoring_rule_of(match_id).await? == ScoringRule::Free {
+                return self.submit_forced_score(match_id, a, b).await;
+            }
             return Err(AppError::NeedsConfirmation(
                 "hors règles BWF ; le forcer termine le match (abandon ou score partiel)".into(),
             ));

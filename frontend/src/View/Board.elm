@@ -1,4 +1,4 @@
-module View.Board exposing (addCourtButton, closeAfterMatchButton, closeCourtButton, closingNotice, laneStatus, postponeButton, resetMatchButton, restNote, bracketControls, courtPicker, courtQueue, launchButtons, previewNode, viewBoard)
+module View.Board exposing (addCourtButton, bwfWarning, closeAfterMatchButton, closeCourtButton, closingNotice, laneStatus, postponeButton, resetMatchButton, restNote, bracketControls, courtPicker, courtQueue, launchButtons, previewNode, viewBoard)
 
 import Dict exposing (Dict)
 import Html exposing (..)
@@ -289,14 +289,14 @@ doneNode s names m =
         [ nodeHead "Terminé"
         , div [ class "node-teams" ] [ text (matchLabel names m) ]
         , footer
-        , bwfWarning m
+        , bwfWarning s.view.scoringRule m
         ]
 
 
 {-| In-box warning when a recorded score does not follow the BWF rules. -}
-bwfWarning : MatchV -> Html Msg
-bwfWarning m =
-    if m.irregular then
+bwfWarning : ScoringRule -> MatchV -> Html Msg
+bwfWarning rule m =
+    if m.irregular && rule == Bwf then
         div
             [ class "muted"
             , Html.Attributes.style "font-size" ".68rem"
@@ -563,7 +563,7 @@ bracketControls s names freeCourts m =
                     , button [ class "secondary", onClick (EditScore m.id m.pointsA m.pointsB) ] [ text "✎" ]
                     , resetMatchButton m.id
                     ]
-            , bwfWarning m
+            , bwfWarning s.view.scoringRule m
             ]
 
     else if m.status == "Playing" then

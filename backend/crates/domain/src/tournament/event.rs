@@ -83,6 +83,11 @@ pub enum TournamentEvent {
         /// Identity of the court kept.
         court_id: CourtId,
     },
+    /// The scoring rule changed.
+    ScoringRuleSet {
+        /// Rule applied to the scores entered from now on.
+        rule: ScoringRule,
+    },
     /// A pool was pinned to a court.
     PoolCourtAssigned {
         /// Pool assigned.
@@ -127,6 +132,7 @@ impl DomainEvent for TournamentEvent {
             TournamentEvent::CourtClosed { .. } => "CourtClosed",
             TournamentEvent::CourtClosingRequested { .. } => "CourtClosingRequested",
             TournamentEvent::CourtClosingCancelled { .. } => "CourtClosingCancelled",
+            TournamentEvent::ScoringRuleSet { .. } => "ScoringRuleSet",
             TournamentEvent::PoolCourtAssigned { .. } => "PoolCourtAssigned",
             TournamentEvent::PoolPhaseStarted => "PoolPhaseStarted",
             TournamentEvent::BracketPhaseStarted => "BracketPhaseStarted",

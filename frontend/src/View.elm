@@ -15,6 +15,7 @@ import View.Schedule exposing (viewSchedule)
 import View.DangerConfirm exposing (dangerModal)
 import View.Flash exposing (errorBanner, flashView)
 import View.HeldRequest exposing (heldRequestModal)
+import View.ScoringRule exposing (scoringRuleToggle)
 import View.Standings exposing (viewStandings)
 import View.Teams exposing (viewTeams)
 
@@ -125,6 +126,7 @@ viewTournament showPast now zone s =
                 [ text (plural (List.length s.view.teams) "équipe" "équipes" ++ " · ")
                 , text (plural (List.length s.view.courts) "terrain" "terrains")
                 ]
+            , scoringRuleToggle s.view.scoringRule
             ]
         , stepper s.step
         , content

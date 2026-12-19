@@ -1137,3 +1137,67 @@ fn closing_events_are_stored_under_their_own_names() {
 
     assert_eq!(names, ["CourtClosingRequested", "CourtClosingCancelled"]);
 }
+
+async fn set_scoring_rule(
+    t: &mut Tournament,
+    rule: ScoringRule,
+) -> Result<Vec<TournamentEvent>, TournamentError> {
+    exec(t, TournamentCommand::SetScoringRule { rule }).await
+}
+
+#[tokio::test]
+async fn a_new_tournament_scores_by_bwf_rules() {
+    let mut t = created();
+
+    let events = set_scoring_rule(&mut t, ScoringRule::Bwf).await;
+
+    assert_eq!(events, Ok(vec![]));
+}
+
+#[tokio::test]
+async fn free_scoring_can_be_switched_on_during_play() {
+    let mut t = pool_phase(TeamId::new(), TeamId::new()).await;
+
+    let events = set_scoring_rule(&mut t, ScoringRule::Free).await;
+
+    assert_eq!(
+        events,
+        Ok(vec![TournamentEvent::ScoringRuleSet { rule: ScoringRule::Free }])
+    );
+}
+
+#[tokio::test]
+async fn switching_back_to_bwf_records_the_change() {
+    let mut t = created();
+    apply_all(&mut t, TournamentCommand::SetScoringRule { rule: ScoringRule::Free })
+        .await
+        .unwrap();
+
+    let events = set_scoring_rule(&mut t, ScoringRule::Bwf).await;
+
+    assert_eq!(
+        events,
+        Ok(vec![TournamentEvent::ScoringRuleSet { rule: ScoringRule::Bwf }])
+    );
+}
+
+#[tokio::test]
+async fn setting_the_current_scoring_rule_again_records_nothing() {
+    let mut t = created();
+    apply_all(&mut t, TournamentCommand::SetScoringRule { rule: ScoringRule::Free })
+        .await
+        .unwrap();
+
+    let events = set_scoring_rule(&mut t, ScoringRule::Free).await;
+
+    assert_eq!(events, Ok(vec![]));
+}
+
+#[tokio::test]
+async fn scoring_rule_needs_a_created_tournament() {
+    let mut t = Tournament::default();
+
+    let events = set_scoring_rule(&mut t, ScoringRule::Free).await;
+
+    assert_eq!(events, Err(TournamentError::NotCreated));
+}

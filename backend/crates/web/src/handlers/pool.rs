@@ -124,6 +124,15 @@ pub(crate) async fn close_court_after_match(
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
+pub(crate) async fn set_scoring_rule(
+    State(app): State<Arc<App>>,
+    Path(id): Path<Uuid>,
+    Json(body): Json<SetScoringRuleBody>,
+) -> Result<Response, ApiError> {
+    app.set_scoring_rule(TournamentId(id), body.rule).await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
 pub(crate) async fn keep_court(
     State(app): State<Arc<App>>,
     Path((id, court)): Path<(Uuid, Uuid)>,

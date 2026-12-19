@@ -50,6 +50,8 @@ pub struct Tournament {
     /// Courts that close once their live match ends.
     #[serde(default)]
     closing: Vec<CourtId>,
+    #[serde(default)]
+    scoring_rule: ScoringRule,
     pool_courts: Vec<(PoolId, CourtId)>,
     pool_format: MatchFormat,
     pub(super) bracket_format: MatchFormat,
@@ -279,6 +281,16 @@ impl Aggregate for Tournament {
                 }
             }
 
+            C::SetScoringRule { rule } => {
+                if self.phase == Phase::NotCreated {
+                    return Err(E::NotCreated);
+                }
+                if self.scoring_rule != rule {
+                    sink.write(TournamentEvent::ScoringRuleSet { rule }, self)
+                        .await;
+                }
+            }
+
             C::AssignPoolCourt { pool_id, court_id } => {
                 if self.phase != Phase::Draft && self.phase != Phase::PoolPhase {
                     return Err(E::CannotAssign(
@@ -395,6 +407,9 @@ impl Aggregate for Tournament {
             }
             TournamentEvent::CourtClosingCancelled { court_id } => {
                 self.closing.retain(|court| *court != court_id);
+            }
+            TournamentEvent::ScoringRuleSet { rule } => {
+                self.scoring_rule = rule;
             }
             TournamentEvent::PoolCourtAssigned { pool_id, court_id } => {
                 self.pool_courts.retain(|(p, _)| *p != pool_id);

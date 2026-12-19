@@ -93,6 +93,11 @@ pub enum TournamentCommand {
         /// Court to keep.
         court_id: CourtId,
     },
+    /// Choose how strictly scores follow the BWF rules; allowed in any phase.
+    SetScoringRule {
+        /// Rule applied to the scores entered from now on.
+        rule: ScoringRule,
+    },
     /// Pin a pool to a specific court (manual scheduling).
     AssignPoolCourt {
         /// Pool to assign.

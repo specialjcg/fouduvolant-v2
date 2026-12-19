@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use domain::ids::{CourtId, MatchId};
-use domain::score::MatchFormat;
+use domain::score::{MatchFormat, ScoringRule};
 
 #[derive(Deserialize)]
 pub(crate) struct CreateTournament {
@@ -96,6 +96,11 @@ pub(crate) struct RescoreBody {
 #[derive(Deserialize)]
 pub(crate) struct SetFormatBody {
     pub(crate) format: MatchFormat,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct SetScoringRuleBody {
+    pub(crate) rule: ScoringRule,
 }
 
 #[derive(Deserialize)]

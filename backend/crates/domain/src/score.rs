@@ -36,6 +36,16 @@ impl MatchFormat {
     }
 }
 
+/// How strictly a recorded score must follow the BWF set rules.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum ScoringRule {
+    /// Sets to 21, two-point lead, capped at 30; other scores need a confirmation.
+    #[default]
+    Bwf,
+    /// Any score with a winner ends the match, no confirmation.
+    Free,
+}
+
 /// Which side won a set or match.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SetOutcome {

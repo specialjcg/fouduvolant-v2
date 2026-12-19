@@ -12,7 +12,7 @@ pub(crate) use serde::{Deserialize, Serialize};
 
 pub(crate) use crate::ids::{CourtId, PoolId, TeamId, TournamentId};
 pub(crate) use crate::name::{name_key, Name};
-pub(crate) use crate::score::MatchFormat;
+pub(crate) use crate::score::{MatchFormat, ScoringRule};
 
 mod aggregate;
 mod command;

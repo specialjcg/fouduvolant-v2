@@ -168,10 +168,17 @@ type alias TView =
     , pools : List PoolV
     , courts : List String
     , closingCourts : List String
+    , scoringRule : ScoringRule
     , poolCourts : List PoolCourt
     , bracketFormat : String
     , roundFormats : Dict String String
     }
+
+
+{-| How strictly entered scores must follow the BWF rules. -}
+type ScoringRule
+    = Bwf
+    | Free
 
 
 type alias PoolV =
@@ -313,6 +320,7 @@ type Msg
     | CloseCourt String
     | CloseCourtAfterMatch String
     | KeepCourt String
+    | SetScoringRule ScoringRule
     | PostponeMatch String
     | MoveMatch String String
     | SetScheduleSearch String

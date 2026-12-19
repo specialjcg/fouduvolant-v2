@@ -11,7 +11,7 @@ use domain::ids::{CourtId, MatchId, PoolId, TeamId, TournamentId};
 use domain::matches::MatchCommand;
 use domain::name::Name;
 use domain::scheduling::SchedStatus;
-use domain::score::MatchFormat;
+use domain::score::{MatchFormat, ScoringRule};
 use domain::tournament::{Phase, Pool, TournamentCommand};
 
 use app::{App, AppError, LateTeam};
@@ -2102,6 +2102,53 @@ async fn confirmed_out_of_rules_score_ends_the_match() {
         .expect("forced score");
 
     assert_eq!(status_of(&app, &fx, semi).await, SchedStatus::Done);
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn free_scoring_ends_the_match_on_an_out_of_rules_score_without_asking() {
+    let app = App::connect(&database_url()).await;
+    app.run_migrations().await.expect("migrations");
+    let fx = two_pools_played(&app, MatchFormat::BestOf3).await;
+    let semi = live_semifinal(&app, &fx).await;
+    app.set_scoring_rule(fx.t_id, ScoringRule::Free)
+        .await
+        .expect("free scoring");
+
+    app.submit_score(semi, 0, 9).await.expect("free score");
+
+    assert_eq!(status_of(&app, &fx, semi).await, SchedStatus::Done);
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn back_to_bwf_scoring_asks_again_for_an_out_of_rules_score() {
+    let app = App::connect(&database_url()).await;
+    app.run_migrations().await.expect("migrations");
+    let fx = two_pools_played(&app, MatchFormat::BestOf3).await;
+    let semi = live_semifinal(&app, &fx).await;
+    app.set_scoring_rule(fx.t_id, ScoringRule::Free).await.expect("free");
+    app.set_scoring_rule(fx.t_id, ScoringRule::Bwf).await.expect("bwf");
+
+    let outcome = app.submit_score(semi, 0, 9).await;
+
+    assert!(
+        matches!(outcome, Err(AppError::NeedsConfirmation(_))),
+        "got {outcome:?}"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn tournament_view_shows_the_scoring_rule() {
+    let app = App::connect(&database_url()).await;
+    app.run_migrations().await.expect("migrations");
+    let fx = two_pools_played(&app, MatchFormat::BestOf1).await;
+    app.set_scoring_rule(fx.t_id, ScoringRule::Free).await.expect("free");
+
+    let view = app.tournament_view(fx.t_id).await.expect("view").expect("exists");
+
+    assert_eq!(view.scoring_rule, ScoringRule::Free);
 }
 
 #[tokio::test]

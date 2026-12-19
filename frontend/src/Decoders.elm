@@ -34,9 +34,23 @@ tviewDec =
         |> andMap (D.field "pools" (D.list poolDec))
         |> andMap (D.field "courts" (D.list D.string))
         |> andMap (D.oneOf [ D.field "closing_courts" (D.list D.string), D.succeed [] ])
+        |> andMap (D.oneOf [ D.field "scoring_rule" scoringRuleDec, D.succeed Bwf ])
         |> andMap (D.field "pool_courts" (D.list (D.map2 PoolCourt (D.field "pool" D.string) (D.field "court" D.string))))
         |> andMap (D.oneOf [ D.field "bracket_format" D.string, D.succeed "BestOf1" ])
         |> andMap (D.oneOf [ D.field "bracket_round_formats" (D.dict D.string), D.succeed Dict.empty ])
+
+
+scoringRuleDec : D.Decoder ScoringRule
+scoringRuleDec =
+    D.string
+        |> D.map
+            (\rule ->
+                if rule == "Free" then
+                    Free
+
+                else
+                    Bwf
+            )
 
 
 poolDec : D.Decoder PoolV

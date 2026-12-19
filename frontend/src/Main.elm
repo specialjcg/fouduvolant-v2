@@ -610,6 +610,9 @@ update msg model =
         KeepCourt courtId ->
             withSel model (\s -> ( model, keepCourt model.api s.id courtId ))
 
+        SetScoringRule rule ->
+            withSel model (\s -> ( model, setScoringRule model.api s.id rule ))
+
         UnstartMatch matchId ->
             ( model, unstartMatch model.api matchId )
 

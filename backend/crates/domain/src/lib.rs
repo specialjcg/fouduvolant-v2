@@ -21,4 +21,4 @@ pub mod team_line;
 pub mod tournament;
 
 pub use ids::{CourtId, MatchId, PoolId, TeamId, TournamentId};
-pub use score::{MatchFormat, SetOutcome, SetScore};
+pub use score::{MatchFormat, ScoringRule, SetOutcome, SetScore};
