@@ -559,6 +559,183 @@ async fn a_closed_court_receives_no_more_matches() {
     );
 }
 
+async fn courts_of(app: &App, t_id: TournamentId) -> (Vec<CourtId>, Vec<CourtId>) {
+    let view = app
+        .tournament_view(t_id)
+        .await
+        .expect("view")
+        .expect("tournament exists");
+    (view.courts, view.closing_courts)
+}
+
+async fn live_match(app: &App, t_id: TournamentId) -> MatchView {
+    matches(app, t_id)
+        .await
+        .into_iter()
+        .find(|m| m.status == SchedStatus::Playing)
+        .expect("a live match")
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn a_court_closing_after_its_match_lets_the_match_finish_there() {
+    let app = connected_app().await;
+    let day = pool_day(&app, 8, 2, 3).await;
+    app.dispatch_courts(day.t_id).await.expect("dispatch");
+    let live = live_match(&app, day.t_id).await;
+    let court = live.court.expect("live match has a court");
+
+    app.close_court_after_match(day.t_id, court)
+        .await
+        .expect("close after match");
+
+    let still = matches(&app, day.t_id)
+        .await
+        .into_iter()
+        .find(|m| m.id == live.id);
+    assert_eq!(
+        still.map(|m| (m.status, m.court)),
+        Some((SchedStatus::Playing, Some(court)))
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn a_court_closing_after_its_match_closes_when_the_match_ends() {
+    let app = connected_app().await;
+    let day = pool_day(&app, 8, 2, 3).await;
+    app.dispatch_courts(day.t_id).await.expect("dispatch");
+    let live = live_match(&app, day.t_id).await;
+    let court = live.court.expect("live match has a court");
+    app.close_court_after_match(day.t_id, court)
+        .await
+        .expect("close after match");
+
+    app.submit_score(live.id, 21, 10).await.expect("score");
+
+    let (courts, closing) = courts_of(&app, day.t_id).await;
+    assert_eq!((courts.contains(&court), closing), (false, Vec::new()));
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn a_court_closing_after_its_match_closes_when_the_match_is_postponed() {
+    let app = connected_app().await;
+    let day = pool_day(&app, 8, 2, 3).await;
+    app.dispatch_courts(day.t_id).await.expect("dispatch");
+    let live = live_match(&app, day.t_id).await;
+    let court = live.court.expect("live match has a court");
+    app.close_court_after_match(day.t_id, court)
+        .await
+        .expect("close after match");
+
+    app.postpone_match(live.id).await.expect("postpone");
+
+    assert!(!courts_of(&app, day.t_id).await.0.contains(&court));
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn a_free_court_asked_to_close_after_its_match_closes_at_once() {
+    let app = connected_app().await;
+    let day = pool_day(&app, 8, 2, 3).await;
+    let court = courts_of(&app, day.t_id).await.0[2];
+
+    app.close_court_after_match(day.t_id, court)
+        .await
+        .expect("close after match");
+
+    assert!(!courts_of(&app, day.t_id).await.0.contains(&court));
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn a_court_closing_after_its_match_takes_no_new_match() {
+    let app = connected_app().await;
+    let day = pool_day(&app, 8, 2, 3).await;
+    app.dispatch_courts(day.t_id).await.expect("dispatch");
+    let live = live_match(&app, day.t_id).await;
+    let court = live.court.expect("live match has a court");
+    app.close_court_after_match(day.t_id, court)
+        .await
+        .expect("close after match");
+
+    let run = play_out(&app, day.t_id, |_| async {}).await;
+
+    assert_clean(&run);
+    assert!(
+        matches(&app, day.t_id)
+            .await
+            .iter()
+            .all(|m| m.court != Some(court) || m.id == live.id),
+        "a new match was sent to the closing court"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn a_cancelled_closing_keeps_the_court_after_its_match() {
+    let app = connected_app().await;
+    let day = pool_day(&app, 8, 2, 3).await;
+    app.dispatch_courts(day.t_id).await.expect("dispatch");
+    let live = live_match(&app, day.t_id).await;
+    let court = live.court.expect("live match has a court");
+    app.close_court_after_match(day.t_id, court)
+        .await
+        .expect("close after match");
+
+    app.cancel_court_closing(day.t_id, court)
+        .await
+        .expect("cancel");
+    app.submit_score(live.id, 21, 10).await.expect("score");
+
+    assert!(courts_of(&app, day.t_id).await.0.contains(&court));
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn the_board_still_shows_a_closing_court_with_its_live_match() {
+    let app = connected_app().await;
+    let day = pool_day(&app, 8, 2, 3).await;
+    app.dispatch_courts(day.t_id).await.expect("dispatch");
+    let live = live_match(&app, day.t_id).await;
+    let court = live.court.expect("live match has a court");
+    app.close_court_after_match(day.t_id, court)
+        .await
+        .expect("close after match");
+
+    let board = app.board(day.t_id).await.expect("board");
+
+    let lane = board.courts.iter().find(|lane| lane.court == court);
+    assert_eq!(
+        lane.map(|lane| (lane.current, lane.next.is_none())),
+        Some((Some(live.id), true))
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires a running PostgreSQL (set DATABASE_URL)"]
+async fn a_match_cannot_be_started_on_a_closing_court() {
+    let app = connected_app().await;
+    let day = pool_day(&app, 8, 2, 3).await;
+    app.dispatch_courts(day.t_id).await.expect("dispatch");
+    let live = live_match(&app, day.t_id).await;
+    let court = live.court.expect("live match has a court");
+    app.close_court_after_match(day.t_id, court)
+        .await
+        .expect("close after match");
+    app.submit_score(live.id, 21, 10).await.expect("score");
+    let waiting = matches(&app, day.t_id)
+        .await
+        .into_iter()
+        .find(|m| m.status == SchedStatus::Pending)
+        .expect("a waiting match");
+
+    let started = app.start_match(waiting.id, court).await;
+
+    assert!(started.is_err(), "a match started on a closed court");
+}
+
 // --- 7. Late team: match pulled off its court ------------------------------
 
 #[tokio::test]

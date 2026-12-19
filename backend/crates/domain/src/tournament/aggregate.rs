@@ -47,6 +47,9 @@ pub struct Tournament {
     forfeited: Vec<TeamId>,
     pools: Vec<Pool>,
     courts: Vec<CourtId>,
+    /// Courts that close once their live match ends.
+    #[serde(default)]
+    closing: Vec<CourtId>,
     pool_courts: Vec<(PoolId, CourtId)>,
     pool_format: MatchFormat,
     pub(super) bracket_format: MatchFormat,
@@ -256,19 +259,24 @@ impl Aggregate for Tournament {
             }
 
             C::CloseCourt { court_id } => {
-                match self.phase {
-                    Phase::NotCreated => return Err(E::NotCreated),
-                    Phase::Done => return Err(E::TournamentFinished),
-                    Phase::Draft | Phase::PoolPhase | Phase::BracketPhase => {}
-                }
-                if !self.courts.contains(&court_id) {
-                    return Err(E::InvalidCourts("terrain inconnu"));
-                }
-                if self.courts.len() == 1 {
-                    return Err(E::InvalidCourts("au moins un terrain est requis"));
-                }
+                self.require_court_can_go(court_id)?;
                 sink.write(TournamentEvent::CourtClosed { court_id }, self)
                     .await;
+            }
+
+            C::RequestCourtClosing { court_id } => {
+                self.require_court_can_go(court_id)?;
+                if !self.closing.contains(&court_id) {
+                    sink.write(TournamentEvent::CourtClosingRequested { court_id }, self)
+                        .await;
+                }
+            }
+
+            C::CancelCourtClosing { court_id } => {
+                if self.closing.contains(&court_id) {
+                    sink.write(TournamentEvent::CourtClosingCancelled { court_id }, self)
+                        .await;
+                }
             }
 
             C::AssignPoolCourt { pool_id, court_id } => {
@@ -371,6 +379,7 @@ impl Aggregate for Tournament {
                 }
             }
             TournamentEvent::CourtsConfigured { courts } => {
+                self.closing.retain(|court| courts.contains(court));
                 self.courts = courts;
             }
             TournamentEvent::CourtAdded { court_id } => {
@@ -378,7 +387,14 @@ impl Aggregate for Tournament {
             }
             TournamentEvent::CourtClosed { court_id } => {
                 self.courts.retain(|court| *court != court_id);
+                self.closing.retain(|court| *court != court_id);
                 self.pool_courts.retain(|(_, court)| *court != court_id);
+            }
+            TournamentEvent::CourtClosingRequested { court_id } => {
+                self.closing.push(court_id);
+            }
+            TournamentEvent::CourtClosingCancelled { court_id } => {
+                self.closing.retain(|court| *court != court_id);
             }
             TournamentEvent::PoolCourtAssigned { pool_id, court_id } => {
                 self.pool_courts.retain(|(p, _)| *p != pool_id);
@@ -415,6 +431,33 @@ impl Tournament {
     #[cfg(test)]
     pub(super) fn courts(&self) -> &[CourtId] {
         &self.courts
+    }
+
+    #[cfg(test)]
+    pub(super) fn closing(&self) -> &[CourtId] {
+        &self.closing
+    }
+
+    /// A court may close (now or after its match) while another court stays open.
+    fn require_court_can_go(&self, court_id: CourtId) -> Result<(), TournamentError> {
+        match self.phase {
+            Phase::NotCreated => return Err(TournamentError::NotCreated),
+            Phase::Done => return Err(TournamentError::TournamentFinished),
+            Phase::Draft | Phase::PoolPhase | Phase::BracketPhase => {}
+        }
+        if !self.courts.contains(&court_id) {
+            return Err(TournamentError::InvalidCourts("terrain inconnu"));
+        }
+        let another_stays_open = self
+            .courts
+            .iter()
+            .any(|court| *court != court_id && !self.closing.contains(court));
+        if !another_stays_open {
+            return Err(TournamentError::InvalidCourts(
+                "au moins un terrain est requis",
+            ));
+        }
+        Ok(())
     }
 
     #[cfg(test)]

@@ -1,4 +1,4 @@
-module View.Board exposing (addCourtButton, closeCourtButton, laneStatus, postponeButton, resetMatchButton, restNote, bracketControls, courtPicker, courtQueue, launchButtons, previewNode, viewBoard)
+module View.Board exposing (addCourtButton, closeAfterMatchButton, closeCourtButton, closingNotice, laneStatus, postponeButton, resetMatchButton, restNote, bracketControls, courtPicker, courtQueue, launchButtons, previewNode, viewBoard)
 
 import Dict exposing (Dict)
 import Html exposing (..)
@@ -69,6 +69,31 @@ closeCourtButton { phase, courtCount } ( idx, courtId ) =
 
     else
         text ""
+
+
+{-| Lets the live match end before the court closes; the court takes no new
+match meanwhile. -}
+closeAfterMatchButton : { phase : String, openCourts : Int, playing : Bool } -> String -> Html Msg
+closeAfterMatchButton { phase, openCourts, playing } courtId =
+    if (phase == "PoolPhase" || phase == "BracketPhase") && openCourts > 1 && playing then
+        button
+            [ class "secondary forfeit-mini"
+            , Html.Attributes.title "Fermer ce terrain quand son match sera fini"
+            , onClick (CloseCourtAfterMatch courtId)
+            ]
+            [ text "⏏ Après ce match" ]
+
+    else
+        text ""
+
+
+{-| A court set to close after its live match, with the way back. -}
+closingNotice : String -> Html Msg
+closingNotice courtId =
+    span [ class "row", Html.Attributes.style "gap" "4px" ]
+        [ span [ class "badge rest" ] [ text "Ferme après ce match" ]
+        , button [ class "secondary forfeit-mini", onClick (KeepCourt courtId) ] [ text "↺ Garder" ]
+        ]
 
 
 {-| The next waiting matches the forecast plans on `court`, soonest first. -}
@@ -155,12 +180,41 @@ viewLane now zone showPast s names idx cp =
 
         nodes =
             List.map (doneNode s names) completed ++ currentNode ++ queueNodes
+
+        closing =
+            List.member cp.court s.view.closingCourts
+
+        openCourts =
+            List.length (List.filter (\court -> not (List.member court s.view.closingCourts)) s.view.courts)
+
+        -- Numbered by the court list, so a court keeps its number on every tab.
+        courtIndex =
+            s.view.courts
+                |> List.indexedMap Tuple.pair
+                |> List.filter (\( _, court ) -> court == cp.court)
+                |> List.head
+                |> Maybe.map Tuple.first
+                |> Maybe.withDefault idx
     in
     div [ class "lane" ]
         [ div [ class "lane-head" ]
-            [ span [ class "lane-name" ] [ text ("Terrain " ++ String.fromInt (idx + 1)) ]
+            [ span [ class "lane-name" ] [ text ("Terrain " ++ String.fromInt (courtIndex + 1)) ]
             , span [ class badgeClass ] [ text badgeText ]
-            , closeCourtButton { phase = s.view.phase, courtCount = List.length s.view.courts } ( idx, cp.court )
+            , if closing then
+                closingNotice cp.court
+
+              else
+                closeAfterMatchButton { phase = s.view.phase, openCourts = openCourts, playing = cp.current /= Nothing } cp.court
+            , closeCourtButton
+                { phase = s.view.phase
+                , courtCount =
+                    if closing then
+                        openCourts + 1
+
+                    else
+                        openCourts
+                }
+                ( courtIndex, cp.court )
             ]
         , div [ class "track" ]
             (if List.isEmpty nodes then

@@ -16,6 +16,7 @@ impl App {
     /// # Errors
     /// Returns [`AppError`] if the court is busy, or on a command/store failure.
     pub async fn start_match(&self, match_id: MatchId, court_id: CourtId) -> Result<(), AppError> {
+        self.refuse_closing_court(match_id, court_id).await?;
         let projection = self.match_projection_around(match_id).await?;
         let views = projection.views();
         if views.iter().any(|v| {
@@ -52,6 +53,7 @@ impl App {
     /// Returns [`AppError`] if the court is busy, the match is not in progress,
     /// or on a command/store failure.
     pub async fn move_match(&self, match_id: MatchId, court_id: CourtId) -> Result<(), AppError> {
+        self.refuse_closing_court(match_id, court_id).await?;
         let projection = self.match_projection_around(match_id).await?;
         if projection.views().iter().any(|v| {
             v.court == Some(court_id) && v.status == SchedStatus::Playing && v.id != match_id
@@ -60,7 +62,8 @@ impl App {
         }
         self.match_cmd(match_id, MatchCommand::Move { court_id })
             .await
-            .map_err(|e| AppError::Command(e.to_string()))
+            .map_err(|e| AppError::Command(e.to_string()))?;
+        self.close_freed_courts_around(match_id).await
     }
 
     /// Undo a mistaken start: a live match goes back to the pending queue and
@@ -71,7 +74,8 @@ impl App {
     pub async fn unstart_match(&self, match_id: MatchId) -> Result<(), AppError> {
         self.match_cmd(match_id, MatchCommand::Unstart)
             .await
-            .map_err(|e| AppError::Command(e.to_string()))
+            .map_err(|e| AppError::Command(e.to_string()))?;
+        self.close_freed_courts_around(match_id).await
     }
 
     /// Close a court during the event: its live match, if any, goes back to the
@@ -108,7 +112,96 @@ impl App {
     pub async fn postpone_match(&self, match_id: MatchId) -> Result<(), AppError> {
         self.match_cmd(match_id, MatchCommand::Postpone)
             .await
-            .map_err(|e| AppError::Command(e.to_string()))
+            .map_err(|e| AppError::Command(e.to_string()))?;
+        self.close_freed_courts_around(match_id).await
+    }
+
+    /// Close a court once its live match ends; a free court closes at once.
+    /// Meanwhile the court takes no new match.
+    ///
+    /// # Errors
+    /// Returns [`AppError`] if the tournament refuses (unknown or last open
+    /// court, finished tournament), or on a database / command failure.
+    pub async fn close_court_after_match(
+        &self,
+        tournament_id: TournamentId,
+        court_id: CourtId,
+    ) -> Result<(), AppError> {
+        self.tournament(
+            tournament_id,
+            TournamentCommand::RequestCourtClosing { court_id },
+        )
+        .await
+        .map_err(|e| AppError::Command(e.to_string()))?;
+        self.close_freed_courts(tournament_id).await
+    }
+
+    /// Keep a court that was set to close after its match.
+    ///
+    /// # Errors
+    /// Returns [`AppError`] on a database / command failure.
+    pub async fn cancel_court_closing(
+        &self,
+        tournament_id: TournamentId,
+        court_id: CourtId,
+    ) -> Result<(), AppError> {
+        self.tournament(
+            tournament_id,
+            TournamentCommand::CancelCourtClosing { court_id },
+        )
+        .await
+        .map_err(|e| AppError::Command(e.to_string()))
+    }
+
+    /// Close every court set to close that no live match holds any more.
+    async fn close_freed_courts(&self, tournament_id: TournamentId) -> Result<(), AppError> {
+        let closing = self
+            .tournament_view(tournament_id)
+            .await?
+            .map(|view| view.closing_courts)
+            .unwrap_or_default();
+        if closing.is_empty() {
+            return Ok(());
+        }
+        let views = self.match_projection(tournament_id).await?.views();
+        for court_id in closing {
+            let in_use = views
+                .iter()
+                .any(|view| view.court == Some(court_id) && view.status == SchedStatus::Playing);
+            if !in_use {
+                self.tournament(tournament_id, TournamentCommand::CloseCourt { court_id })
+                    .await
+                    .map_err(|e| AppError::Command(e.to_string()))?;
+            }
+        }
+        Ok(())
+    }
+
+    async fn close_freed_courts_around(&self, match_id: MatchId) -> Result<(), AppError> {
+        match self.tournament_of(match_id).await? {
+            Some(tournament_id) => self.close_freed_courts(tournament_id).await,
+            None => Ok(()),
+        }
+    }
+
+    async fn refuse_closing_court(
+        &self,
+        match_id: MatchId,
+        court_id: CourtId,
+    ) -> Result<(), AppError> {
+        let Some(tournament_id) = self.tournament_of(match_id).await? else {
+            return Ok(());
+        };
+        let closing = self
+            .tournament_view(tournament_id)
+            .await?
+            .is_some_and(|view| {
+                !view.courts.contains(&court_id) || view.closing_courts.contains(&court_id)
+            });
+        if closing {
+            return Err(AppError::Command("terrain fermé ou en fermeture".into()));
+        }
+        Ok(())
     }
 
     /// Scheduling process manager (pull-based): plan this tournament's courts and
@@ -157,12 +250,7 @@ impl App {
         self.match_cmd(match_id, MatchCommand::RecordSet { a, b })
             .await
             .map_err(|e| AppError::Command(e.to_string()))?;
-        if let Some(view) = self.match_projection_around(match_id).await?.get(match_id) {
-            if view.pool.is_none() {
-                self.advance_bracket(view.tournament).await?;
-            }
-        }
-        Ok(())
+        self.after_match_end(match_id).await
     }
 
     /// End a match by forfeit / retirement (`winner` takes it), then advance the
@@ -174,12 +262,20 @@ impl App {
         self.match_cmd(match_id, MatchCommand::Concede { winner })
             .await
             .map_err(|e| AppError::Command(e.to_string()))?;
-        if let Some(view) = self.match_projection_around(match_id).await?.get(match_id) {
-            if view.pool.is_none() {
-                self.advance_bracket(view.tournament).await?;
-            }
+        self.after_match_end(match_id).await
+    }
+
+    /// A match may have ended: advance the bracket for a bracket match, and
+    /// close its court if it was set to close.
+    async fn after_match_end(&self, match_id: MatchId) -> Result<(), AppError> {
+        let projection = self.match_projection_around(match_id).await?;
+        let Some(view) = projection.get(match_id) else {
+            return Ok(());
+        };
+        if view.pool.is_none() {
+            self.advance_bracket(view.tournament).await?;
         }
-        Ok(())
+        self.close_freed_courts(view.tournament).await
     }
 
     /// Forfeit (withdraw) a whole team after the draft: record the forfeit badge
@@ -230,7 +326,7 @@ impl App {
         if touched_bracket {
             self.advance_bracket(tournament_id).await?;
         }
-        Ok(())
+        self.close_freed_courts(tournament_id).await
     }
 
     /// Record a live score from the board: a BWF-valid score follows the normal
@@ -316,12 +412,14 @@ impl App {
         self.match_cmd(match_id, correction)
             .await
             .map_err(|e| AppError::Command(e.to_string()))?;
-        if let Some(view) = self.match_projection_around(match_id).await?.get(match_id) {
-            if view.pool.is_none() {
-                self.reconcile_bracket(view.tournament).await?;
-            }
+        let projection = self.match_projection_around(match_id).await?;
+        let Some(view) = projection.get(match_id) else {
+            return Ok(());
+        };
+        if view.pool.is_none() {
+            self.reconcile_bracket(view.tournament).await?;
         }
-        Ok(())
+        self.close_freed_courts(view.tournament).await
     }
 
     /// Store a non-BWF score verbatim (higher side wins), then advance the
@@ -330,11 +428,6 @@ impl App {
         self.match_cmd(match_id, MatchCommand::ForceScore { a, b })
             .await
             .map_err(|e| AppError::Command(e.to_string()))?;
-        if let Some(view) = self.match_projection_around(match_id).await?.get(match_id) {
-            if view.pool.is_none() {
-                self.advance_bracket(view.tournament).await?;
-            }
-        }
-        Ok(())
+        self.after_match_end(match_id).await
     }
 }

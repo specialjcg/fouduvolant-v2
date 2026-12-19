@@ -301,6 +301,27 @@
     }
 
     #[test]
+    fn a_team_playing_on_a_court_left_out_of_the_plan_is_not_proposed_elsewhere() {
+        let p = pool(1);
+        let mut live = pending_match(0, p, team(10), team(11));
+        live.status = SchedStatus::Playing;
+        live.court = Some(court(2));
+        let with_busy_team = pending_match(1, p, team(10), team(12));
+        let free_teams = pending_match(2, p, team(13), team(14));
+
+        let plans = plan(
+            &[live, with_busy_team, free_teams.clone()],
+            &[court(1)],
+            &HashMap::new(),
+        );
+
+        assert_eq!(
+            plans[0].next.as_ref().map(|next| next.match_id),
+            Some(free_teams.id)
+        );
+    }
+
+    #[test]
     fn a_free_court_starts_its_next_match() {
         let ready = pending_match(0, pool(1), team(10), team(11));
         let plans = [court_plan(court(1), None, Some((ready.id, false)))];

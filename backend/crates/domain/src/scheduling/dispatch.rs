@@ -353,13 +353,15 @@ pub fn plan(
 
     // Hard-busy teams (playing now) and the anti-btb "recent" set: per court the
     // teams of the current match if playing, else of the last finished match.
-    let mut busy: HashSet<TeamId> = HashSet::new();
-    let mut recent: HashSet<TeamId> = HashSet::new();
+    // A court left out of `courts` (closing after its match) still keeps its
+    // teams busy.
+    let busy: HashSet<TeamId> = current.values().flat_map(|m| m.teams()).collect();
+    let mut recent: HashSet<TeamId> = busy.clone();
     for c in courts {
-        if let Some(m) = current.get(c) {
-            busy.extend(m.teams());
-            recent.extend(m.teams());
-        } else if let Some(m) = last_done.get(c) {
+        if current.contains_key(c) {
+            continue;
+        }
+        if let Some(m) = last_done.get(c) {
             recent.extend(m.teams());
         }
     }

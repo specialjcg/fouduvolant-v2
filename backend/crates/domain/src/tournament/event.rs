@@ -73,6 +73,16 @@ pub enum TournamentEvent {
         /// Identity of the closed court.
         court_id: CourtId,
     },
+    /// A court will close once its live match ends; it takes no new match.
+    CourtClosingRequested {
+        /// Identity of the court to close.
+        court_id: CourtId,
+    },
+    /// A court set to close after its match stays open.
+    CourtClosingCancelled {
+        /// Identity of the court kept.
+        court_id: CourtId,
+    },
     /// A pool was pinned to a court.
     PoolCourtAssigned {
         /// Pool assigned.
@@ -115,6 +125,8 @@ impl DomainEvent for TournamentEvent {
             TournamentEvent::CourtsConfigured { .. } => "CourtsConfigured",
             TournamentEvent::CourtAdded { .. } => "CourtAdded",
             TournamentEvent::CourtClosed { .. } => "CourtClosed",
+            TournamentEvent::CourtClosingRequested { .. } => "CourtClosingRequested",
+            TournamentEvent::CourtClosingCancelled { .. } => "CourtClosingCancelled",
             TournamentEvent::PoolCourtAssigned { .. } => "PoolCourtAssigned",
             TournamentEvent::PoolPhaseStarted => "PoolPhaseStarted",
             TournamentEvent::BracketPhaseStarted => "BracketPhaseStarted",

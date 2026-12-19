@@ -74,6 +74,14 @@ pub struct PoolCourtView {
     pub court: CourtId,
 }
 
+/// Courts that may still take a new match.
+fn open_courts(view: TournamentView) -> Vec<CourtId> {
+    view.courts
+        .into_iter()
+        .filter(|court| !view.closing_courts.contains(court))
+        .collect()
+}
+
 /// Full read view of a tournament, folded from its event stream.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TournamentView {
@@ -89,6 +97,9 @@ pub struct TournamentView {
     pub pools: Vec<DomainPool>,
     /// Configured courts.
     pub courts: Vec<CourtId>,
+    /// Courts that close once their live match ends; they take no new match.
+    #[serde(default)]
+    pub closing_courts: Vec<CourtId>,
     /// Manual pool→court assignments.
     pub pool_courts: Vec<PoolCourtView>,
     /// Pool match format.
@@ -327,13 +338,13 @@ impl App {
         Ok(events)
     }
 
-    /// A tournament's current courts.
+    /// A tournament's courts open to new matches (closing courts left out).
     async fn tournament_courts(
         &self,
         tournament_id: TournamentId,
     ) -> Result<Vec<CourtId>, AppError> {
         let view = self.tournament_view(tournament_id).await?;
-        Ok(view.map(|view| view.courts).unwrap_or_default())
+        Ok(view.map(open_courts).unwrap_or_default())
     }
 
     /// Tournament a match was scheduled in, or `None` for an unknown match.
@@ -412,6 +423,7 @@ pub(crate) fn fold_tournament_view(id: TournamentId, events: Vec<TournamentEvent
         teams: Vec::new(),
         pools: Vec::new(),
         courts: Vec::new(),
+        closing_courts: Vec::new(),
         pool_courts: Vec::new(),
         pool_format: MatchFormat::BestOf1,
         bracket_format: MatchFormat::BestOf3,
@@ -475,11 +487,21 @@ pub(crate) fn fold_tournament_view(id: TournamentId, events: Vec<TournamentEvent
                     pool.teams.push(team_id);
                 }
             }
-            TournamentEvent::CourtsConfigured { courts } => view.courts = courts,
+            TournamentEvent::CourtsConfigured { courts } => {
+                view.closing_courts.retain(|court| courts.contains(court));
+                view.courts = courts;
+            }
             TournamentEvent::CourtAdded { court_id } => view.courts.push(court_id),
             TournamentEvent::CourtClosed { court_id } => {
                 view.courts.retain(|court| *court != court_id);
+                view.closing_courts.retain(|court| *court != court_id);
                 view.pool_courts.retain(|pin| pin.court != court_id);
+            }
+            TournamentEvent::CourtClosingRequested { court_id } => {
+                view.closing_courts.push(court_id);
+            }
+            TournamentEvent::CourtClosingCancelled { court_id } => {
+                view.closing_courts.retain(|court| *court != court_id);
             }
             TournamentEvent::PoolCourtAssigned { pool_id, court_id } => {
                 view.pool_courts.retain(|pc| pc.pool != pool_id);

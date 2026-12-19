@@ -604,6 +604,12 @@ update msg model =
         CloseCourt courtId ->
             withSel model (\s -> ( model, closeCourt model.api s.id courtId ))
 
+        CloseCourtAfterMatch courtId ->
+            withSel model (\s -> ( model, closeCourtAfterMatch model.api s.id courtId ))
+
+        KeepCourt courtId ->
+            withSel model (\s -> ( model, keepCourt model.api s.id courtId ))
+
         UnstartMatch matchId ->
             ( model, unstartMatch model.api matchId )
 

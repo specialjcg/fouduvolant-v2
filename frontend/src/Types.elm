@@ -167,6 +167,7 @@ type alias TView =
     , teams : List Team
     , pools : List PoolV
     , courts : List String
+    , closingCourts : List String
     , poolCourts : List PoolCourt
     , bracketFormat : String
     , roundFormats : Dict String String
@@ -310,6 +311,8 @@ type Msg
     | ToggleForfeit String
     | UnstartMatch String
     | CloseCourt String
+    | CloseCourtAfterMatch String
+    | KeepCourt String
     | PostponeMatch String
     | MoveMatch String String
     | SetScheduleSearch String

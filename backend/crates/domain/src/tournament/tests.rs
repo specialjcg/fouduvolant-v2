@@ -973,3 +973,167 @@ fn a_closed_court_is_stored_under_its_own_name() {
 
     assert_eq!(event.event_type(), "CourtClosed");
 }
+
+async fn request_closing(
+    t: &mut Tournament,
+    court_id: CourtId,
+) -> Result<Vec<TournamentEvent>, TournamentError> {
+    exec(t, TournamentCommand::RequestCourtClosing { court_id }).await
+}
+
+async fn cancel_closing(
+    t: &mut Tournament,
+    court_id: CourtId,
+) -> Result<Vec<TournamentEvent>, TournamentError> {
+    exec(t, TournamentCommand::CancelCourtClosing { court_id }).await
+}
+
+async fn pool_phase_with_extra_court() -> (Tournament, CourtId) {
+    let mut t = pool_phase(TeamId::new(), TeamId::new()).await;
+    let court_id = CourtId::new();
+    add_court(&mut t, court_id).await.unwrap();
+    (t, court_id)
+}
+
+#[tokio::test]
+async fn a_court_can_be_set_to_close_after_its_match() {
+    let (mut t, court_id) = pool_phase_with_extra_court().await;
+
+    let events = request_closing(&mut t, court_id).await;
+
+    assert_eq!(
+        events,
+        Ok(vec![TournamentEvent::CourtClosingRequested { court_id }])
+    );
+}
+
+#[tokio::test]
+async fn a_court_set_to_close_stays_a_court_until_closed() {
+    let (mut t, court_id) = pool_phase_with_extra_court().await;
+
+    request_closing(&mut t, court_id).await.unwrap();
+
+    assert_eq!(
+        (t.courts().contains(&court_id), t.closing()),
+        (true, &[court_id][..])
+    );
+}
+
+#[tokio::test]
+async fn closing_a_court_set_to_close_clears_the_request() {
+    let (mut t, court_id) = pool_phase_with_extra_court().await;
+    request_closing(&mut t, court_id).await.unwrap();
+
+    close_court(&mut t, court_id).await.unwrap();
+
+    assert_eq!(t.closing(), &[] as &[CourtId]);
+}
+
+#[tokio::test]
+async fn asking_twice_to_close_a_court_records_it_once() {
+    let (mut t, court_id) = pool_phase_with_extra_court().await;
+    request_closing(&mut t, court_id).await.unwrap();
+
+    let events = request_closing(&mut t, court_id).await;
+
+    assert_eq!(events, Ok(vec![]));
+}
+
+#[tokio::test]
+async fn an_unknown_court_cannot_be_set_to_close() {
+    let mut t = pool_phase(TeamId::new(), TeamId::new()).await;
+
+    let events = request_closing(&mut t, CourtId::new()).await;
+
+    assert_eq!(
+        events,
+        Err(TournamentError::InvalidCourts("terrain inconnu"))
+    );
+}
+
+#[tokio::test]
+async fn the_last_open_court_cannot_be_set_to_close() {
+    let (mut t, court_id) = pool_phase_with_extra_court().await;
+    let other = t.courts()[0];
+    request_closing(&mut t, other).await.unwrap();
+
+    let events = request_closing(&mut t, court_id).await;
+
+    assert_eq!(
+        events,
+        Err(TournamentError::InvalidCourts(
+            "au moins un terrain est requis"
+        ))
+    );
+}
+
+#[tokio::test]
+async fn the_last_open_court_cannot_be_closed_while_another_is_closing() {
+    let (mut t, court_id) = pool_phase_with_extra_court().await;
+    let other = t.courts()[0];
+    request_closing(&mut t, other).await.unwrap();
+
+    let closed = close_court(&mut t, court_id).await;
+
+    assert_eq!(
+        closed,
+        Err(TournamentError::InvalidCourts(
+            "au moins un terrain est requis"
+        ))
+    );
+}
+
+#[tokio::test]
+async fn a_court_cannot_be_set_to_close_in_a_finished_tournament() {
+    let (mut t, court_id) = pool_phase_with_extra_court().await;
+    t.phase = Phase::Done;
+
+    let events = request_closing(&mut t, court_id).await;
+
+    assert_eq!(events, Err(TournamentError::TournamentFinished));
+}
+
+#[tokio::test]
+async fn a_closing_can_be_cancelled() {
+    let (mut t, court_id) = pool_phase_with_extra_court().await;
+    request_closing(&mut t, court_id).await.unwrap();
+
+    let events = cancel_closing(&mut t, court_id).await;
+
+    assert_eq!(
+        events,
+        Ok(vec![TournamentEvent::CourtClosingCancelled { court_id }])
+    );
+}
+
+#[tokio::test]
+async fn a_cancelled_closing_leaves_the_court_open() {
+    let (mut t, court_id) = pool_phase_with_extra_court().await;
+    request_closing(&mut t, court_id).await.unwrap();
+
+    cancel_closing(&mut t, court_id).await.unwrap();
+
+    assert_eq!(t.closing(), &[] as &[CourtId]);
+}
+
+#[tokio::test]
+async fn cancelling_a_closing_never_asked_records_nothing() {
+    let (mut t, court_id) = pool_phase_with_extra_court().await;
+
+    let events = cancel_closing(&mut t, court_id).await;
+
+    assert_eq!(events, Ok(vec![]));
+}
+
+#[test]
+fn closing_events_are_stored_under_their_own_names() {
+    use cqrs_es::DomainEvent;
+    let court_id = CourtId::new();
+
+    let names = [
+        TournamentEvent::CourtClosingRequested { court_id }.event_type(),
+        TournamentEvent::CourtClosingCancelled { court_id }.event_type(),
+    ];
+
+    assert_eq!(names, ["CourtClosingRequested", "CourtClosingCancelled"]);
+}

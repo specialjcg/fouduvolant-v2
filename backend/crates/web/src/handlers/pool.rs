@@ -115,6 +115,24 @@ pub(crate) async fn close_court(
     Ok(Json(CourtsResponse { courts }).into_response())
 }
 
+pub(crate) async fn close_court_after_match(
+    State(app): State<Arc<App>>,
+    Path((id, court)): Path<(Uuid, Uuid)>,
+) -> Result<Response, ApiError> {
+    app.close_court_after_match(TournamentId(id), CourtId(court))
+        .await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+pub(crate) async fn keep_court(
+    State(app): State<Arc<App>>,
+    Path((id, court)): Path<(Uuid, Uuid)>,
+) -> Result<Response, ApiError> {
+    app.cancel_court_closing(TournamentId(id), CourtId(court))
+        .await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
 pub(crate) async fn redo_pools(
     State(app): State<Arc<App>>,
     Path(id): Path<Uuid>,
@@ -122,7 +140,6 @@ pub(crate) async fn redo_pools(
     app.redo_pools(TournamentId(id)).await?;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
-
 
 pub(crate) async fn start_pools(
     State(app): State<Arc<App>>,
@@ -132,5 +149,3 @@ pub(crate) async fn start_pools(
         .await?;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
-
-

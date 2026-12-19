@@ -83,6 +83,16 @@ pub enum TournamentCommand {
         /// Court to close.
         court_id: CourtId,
     },
+    /// Close a court once its live match ends: it takes no new match meanwhile.
+    RequestCourtClosing {
+        /// Court to close.
+        court_id: CourtId,
+    },
+    /// Keep a court that was set to close after its match.
+    CancelCourtClosing {
+        /// Court to keep.
+        court_id: CourtId,
+    },
     /// Pin a pool to a specific court (manual scheduling).
     AssignPoolCourt {
         /// Pool to assign.

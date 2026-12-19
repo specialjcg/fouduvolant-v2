@@ -115,6 +115,16 @@ closeCourt api tid courtId =
     postEmpty api ("/tournaments/" ++ tid ++ "/courts/" ++ courtId ++ "/close") (E.object [])
 
 
+closeCourtAfterMatch : String -> String -> String -> Cmd Msg
+closeCourtAfterMatch api tid courtId =
+    postEmpty api ("/tournaments/" ++ tid ++ "/courts/" ++ courtId ++ "/close-after-match") (E.object [])
+
+
+keepCourt : String -> String -> String -> Cmd Msg
+keepCourt api tid courtId =
+    postEmpty api ("/tournaments/" ++ tid ++ "/courts/" ++ courtId ++ "/keep") (E.object [])
+
+
 loadBracket : String -> String -> Cmd Msg
 loadBracket api id =
     Http.get

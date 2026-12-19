@@ -3,8 +3,8 @@
 
 use std::collections::HashMap;
 
-use domain::ids::{MatchId, TeamId, TournamentId};
-use domain::scheduling::{forecast, plan, MatchView};
+use domain::ids::{CourtId, MatchId, TeamId, TournamentId};
+use domain::scheduling::{forecast, plan, CourtPlan, MatchView, SchedStatus};
 
 use crate::infrastructure::EventStore;
 use crate::{App, AppError, BoardView, ForecastCourt, ForecastMatch, MATCH_MINUTES};
@@ -15,7 +15,17 @@ impl App {
     /// # Errors
     /// Returns [`AppError`] on a database or deserialization failure.
     pub async fn board(&self, tournament_id: TournamentId) -> Result<BoardView, AppError> {
-        let courts = self.tournament_courts(tournament_id).await?;
+        let view = self.tournament_view(tournament_id).await?;
+        let all_courts = view
+            .as_ref()
+            .map(|view| view.courts.clone())
+            .unwrap_or_default();
+        let closing = view.map(|view| view.closing_courts).unwrap_or_default();
+        let courts: Vec<_> = all_courts
+            .iter()
+            .copied()
+            .filter(|court| !closing.contains(court))
+            .collect();
         // Start times come from the event store's created_at (the pure event
         // fold has no clock); only live matches show the chrono.
         let start_times: HashMap<String, i64> = self
@@ -37,7 +47,13 @@ impl App {
             })
             .collect();
         let map = self.pool_court_map(tournament_id).await?;
-        let plans = plan(&matches, &courts, &map);
+        let mut plans = plan(&matches, &courts, &map);
+        plans.extend(
+            closing
+                .into_iter()
+                .map(|court| closing_lane(court, &matches)),
+        );
+        plans.sort_by_key(|lane| all_courts.iter().position(|court| *court == lane.court));
         Ok(BoardView {
             courts: plans,
             matches,
@@ -110,5 +126,19 @@ impl App {
                 },
             })
             .collect())
+    }
+}
+
+/// A court set to close, shown with its live match until it ends; it gets no
+/// next match.
+fn closing_lane(court: CourtId, matches: &[MatchView]) -> CourtPlan {
+    CourtPlan {
+        court,
+        current: matches
+            .iter()
+            .find(|m| m.court == Some(court) && m.status == SchedStatus::Playing)
+            .map(|m| m.id),
+        next: None,
+        previews: Vec::new(),
     }
 }
