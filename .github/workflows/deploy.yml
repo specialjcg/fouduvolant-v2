@@ -51,14 +51,22 @@ jobs:
           echo "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_deploy
           chmod 600 ~/.ssh/id_deploy
           echo "StrictHostKeyChecking no" >> ~/.ssh/config
-          ssh-keyscan -p 9999 VPS-779132.ssh.vps1euro.fr >> ~/.ssh/known_hosts 2>/dev/null || true
+
+      # SSH goes through the Cloudflare tunnel (ssh-vps route -> the VPS's
+      # sshd), no longer through the port 9999 gateway.
+      - name: Install cloudflared
+        run: |
+          curl -fsSL -o cloudflared.deb https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb
+          sudo dpkg -i cloudflared.deb
 
       - name: Deploy
         run: |
-          HOST="root@VPS-779132.ssh.vps1euro.fr"
-          OPTS="-o Port=9999 -i ~/.ssh/id_deploy -o ConnectTimeout=15 -o ServerAliveInterval=5 -o ServerAliveCountMax=3"
+          HOST="root@ssh-vps.eigenplay.com"
+          OPTS=(-o "ProxyCommand=cloudflared access ssh --hostname %h" -i ~/.ssh/id_deploy
+                -o ConnectTimeout=15 -o ServerAliveInterval=5 -o ServerAliveCountMax=3)
 
-          # Retry: the edge SSH (port 9999) drops intermittently; replay the same
+          # Retry: a network drop or a cloudflared restart on the VPS must not
+          # fail the deploy; replay the same
           # command (passed as an argument, not stdin) without rebuilding.
           retry() {
             local n=0 max=8 delay=8
@@ -71,9 +79,9 @@ jobs:
           }
 
           # 1. Binary to staging (.new) — service still up, avoids "text file busy".
-          retry scp $OPTS backend/target/release/fouduvolant "$HOST:/opt/fouduvolant/fouduvolant.new"
+          retry scp "${OPTS[@]}" backend/target/release/fouduvolant "$HOST:/opt/fouduvolant/fouduvolant.new"
           # 2. Static assets (index.html + elm.js).
-          retry scp $OPTS -r static "$HOST:/opt/fouduvolant/"
+          retry scp "${OPTS[@]}" -r static "$HOST:/opt/fouduvolant/"
 
           # 3. Finalize in one connection. Runtime env (DATABASE_URL, PORT,
           #    STATIC_DIR, BIND_HOST) lives in the systemd drop-in set at bootstrap.
@@ -98,7 +106,7 @@ jobs:
           echo "=== SERVICE ===" && systemctl status fouduvolant --no-pager | head -6
           FINALIZE
           )
-          retry ssh $OPTS "$HOST" "$REMOTE"
+          retry ssh "${OPTS[@]}" "$HOST" "$REMOTE"
 
       - name: Cleanup SSH key
         if: always()
