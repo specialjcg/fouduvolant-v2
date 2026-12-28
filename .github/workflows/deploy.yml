@@ -1,4 +1,4 @@
-name: Deploy to VPS
+name: Deploy
 
 on:
   workflow_dispatch:
@@ -9,9 +9,15 @@ on:
       - 'docs/**'
       - '.claude/**'
 
+permissions:
+  contents: write
+
+concurrency:
+  group: deploy
+
 env:
   CARGO_TERM_COLOR: always
-  # The VPS virtual CPU has no AVX2/BMI: a binary built on ubuntu-26.04 died with SIGILL.
+  # Keep the binary portable across hosts without AVX2/BMI (an earlier build died with SIGILL).
   RUSTFLAGS: -C target-cpu=x86-64-v2
 
 jobs:
@@ -44,70 +50,16 @@ jobs:
           # par commit pour que chaque déploiement serve le JS frais sans purge.
           sed -i "s|src=\"elm.js\"|src=\"elm.js?v=${GITHUB_SHA}\"|" ../static/index.html
 
-      # --- Deploy to VPS (replaces the original fouduvolant) ---
-      - name: Setup SSH key
+      # The host polls the latest release and installs it: no inbound access needed.
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: deploy-${{ github.run_number }}.${{ github.run_attempt }}
         run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_deploy
-          chmod 600 ~/.ssh/id_deploy
-          echo "StrictHostKeyChecking no" >> ~/.ssh/config
-
-      # SSH goes through the Cloudflare tunnel (ssh-vps route -> the VPS's
-      # sshd), no longer through the port 9999 gateway.
-      - name: Install cloudflared
-        run: |
-          curl -fsSL -o cloudflared.deb https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb
-          sudo dpkg -i cloudflared.deb
-
-      - name: Deploy
-        run: |
-          HOST="root@ssh-vps.eigenplay.com"
-          OPTS=(-o "ProxyCommand=cloudflared access ssh --hostname %h" -i ~/.ssh/id_deploy
-                -o ConnectTimeout=15 -o ServerAliveInterval=5 -o ServerAliveCountMax=3)
-
-          # Retry: a network drop or a cloudflared restart on the VPS must not
-          # fail the deploy; replay the same
-          # command (passed as an argument, not stdin) without rebuilding.
-          retry() {
-            local n=0 max=8 delay=8
-            until "$@"; do
-              n=$((n+1))
-              if [ "$n" -ge "$max" ]; then echo "::error::échec après $max essais: $*"; return 1; fi
-              echo "::warning::essai $n/$max échoué, retry dans ${delay}s..."
-              sleep "$delay"
-            done
-          }
-
-          # 1. Binary to staging (.new) — service still up, avoids "text file busy".
-          retry scp "${OPTS[@]}" backend/target/release/fouduvolant "$HOST:/opt/fouduvolant/fouduvolant.new"
-          # 2. Static assets (index.html + elm.js).
-          retry scp "${OPTS[@]}" -r static "$HOST:/opt/fouduvolant/"
-
-          # 3. Finalize in one connection. Runtime env (DATABASE_URL, PORT,
-          #    STATIC_DIR, BIND_HOST) lives in the systemd drop-in set at bootstrap.
-          REMOTE=$(cat <<'FINALIZE'
-          set -e
-          systemctl stop fouduvolant || true
-          mkdir -p /opt/fouduvolant/static
-          # Idempotent on retry: a dropped connection may have already swapped the binary.
-          if [ -f /opt/fouduvolant/fouduvolant.new ]; then
-            [ -f /opt/fouduvolant/fouduvolant ] && cp -f /opt/fouduvolant/fouduvolant /opt/fouduvolant/fouduvolant.bak || true
-            mv -f /opt/fouduvolant/fouduvolant.new /opt/fouduvolant/fouduvolant
-          fi
-          id fouduvolant >/dev/null 2>&1 || useradd -r -s /usr/sbin/nologin -d /opt/fouduvolant -M fouduvolant
-          chmod 750 /opt/fouduvolant/fouduvolant
-          chown -R fouduvolant:fouduvolant /opt/fouduvolant
-          chmod 755 /opt/fouduvolant /opt/fouduvolant/static
-          find /opt/fouduvolant/static -type f -exec chmod 644 {} \;
-          systemctl daemon-reload
-          systemctl start fouduvolant
-          sleep 2
-          systemctl is-active fouduvolant
-          echo "=== SERVICE ===" && systemctl status fouduvolant --no-pager | head -6
-          FINALIZE
-          )
-          retry ssh "${OPTS[@]}" "$HOST" "$REMOTE"
-
-      - name: Cleanup SSH key
-        if: always()
-        run: rm -f ~/.ssh/id_deploy
+          mkdir package
+          cp backend/target/release/fouduvolant package/
+          cp -r static package/
+          tar -czf fouduvolant.tar.gz -C package fouduvolant static/index.html static/elm.js
+          sha256sum fouduvolant.tar.gz > fouduvolant.tar.gz.sha256
+          gh release create "$TAG" fouduvolant.tar.gz fouduvolant.tar.gz.sha256 \
+            --target "$GITHUB_SHA" --title "$TAG" --notes "Build of $GITHUB_SHA" --latest
